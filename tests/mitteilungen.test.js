@@ -3,20 +3,25 @@ const test = require('node:test'), fs = require('fs'), path = require('path'), {
 const WURZEL = path.join(__dirname, '..'), b64 = (s) => new Uint8Array(Buffer.from(s, 'base64url')), zu = (b) => Buffer.from(b).toString('base64url');
 const D = '2027-03-10', t = (n) => L.plusTage(D, n), P = (id, titel, faellig, mehr = {}) => { const p = { id, titel, gruppe: 'vorsorge', anzahl: 3, einheit: 'monate', ...mehr }; return { ...p, ab: L.plusIntervall(t(faellig), -p.anzahl, p.einheit) }; };
 
-test('nur Zeckenschutz, Entwurmung und Termine, nur am Tag selbst', () => {
-  const Z = (n, m) => ({ pflege: [P('z', 'Zecken- und Flohschutz', n, m)] }), T = (n, m = {}) => ({ termine: [{ id: 't', titel: 'Kontrolle', art: 'tierarzt', datum: t(n), zeit: '10:30', ...m }] });
-  const m = (d, jetzt = '09:00', zeit) => L.mitteilungen({ profil: { name: 'Nala' }, ...d }, D, jetzt, zeit), text = (d) => m(d)[0]?.text;
-  assert.deepEqual(m({ ...Z(0), ...T(0) }), [{ schluessel: `morgens-${D}`, titel: 'Heute für Nala', text: 'Kontrolle um 10:30 Uhr\nZecken- und Flohschutz ist heute dran', dauer: 21600 }]);
-  assert.equal(text(T(0, { zeit: undefined })), 'Kontrolle'); assert.equal(text(Z(0, { gruppe: 'pflege' })), 'Zecken- und Flohschutz ist heute dran');
-  for (const n of [-28, -14, -7, -3, -1, 1, 2, 14]) assert.deepEqual([m(Z(n)), m(T(n))], [[], []], `Tag ${n}`);
-  const E = (n) => ({ pflege: [P('e', 'Entwurmung oder Kotprobe', n)] }); assert.equal(text(E(0)), 'Entwurmung oder Kotprobe ist heute dran'); assert.deepEqual([m(E(-1)), m(E(1))], [[], []]);
-  for (const art of ['tierarzt', 'impfung', 'friseur', 'training', 'betreuung', 'sonstiges']) assert.equal(m(T(0, { art })).length, 1, art);
-  assert.deepEqual(m(T(0, { erledigt: true })), []); assert.deepEqual(m({}), []);
+test('was sich wann meldet', () => {
+  const m = (d, jetzt = '09:00', zeit) => L.mitteilungen({ profil: { name: 'Nala' }, ...d }, D, jetzt, zeit);
+  const T = (n, art, mehr = {}) => ({ termine: [{ id: 't', titel: 'Kontrolle', art, datum: t(n), zeit: '10:30', ...mehr }] }), I = (n) => ({ impfungen: [{ id: 'i', name: 'Tollwut', datum: '2024-03-24', naechste: t(n) }] });
+  const Z = (n, titel = 'Zecken- und Flohschutz', mehr) => ({ pflege: [P('z', titel, n, mehr)] });
+  /** An welchen Tagen vorher kommt etwas? */
+  const tage = (f) => Array.from({ length: 61 }, (_, i) => 30 - i).filter((n) => m(f(n)).length);
+  assert.deepEqual(tage(I), [14]); assert.deepEqual(tage((n) => T(n, 'tierarzt')), [1]); assert.deepEqual(tage((n) => T(n, 'impfung')), [1]);
+  for (const art of ['friseur', 'training', 'betreuung', 'sonstiges', undefined]) assert.deepEqual(tage((n) => T(n, art)), [0], art);
+  assert.deepEqual(tage((n) => Z(n)), [0]); assert.deepEqual(tage((n) => Z(n, 'Zeckenschutz', { gruppe: 'pflege' })), [0]); assert.deepEqual(tage((n) => Z(n, 'Entwurmung oder Kotprobe')), [0]);
+  const eine = (d) => [m(d)[0].titel, m(d)[0].text];
+  assert.deepEqual(eine(I(14)), ['Erinnerung für Nala', 'Impfung: Tollwut ist in 2 Wochen fällig']); assert.deepEqual(eine(T(1, 'tierarzt')), ['Erinnerung für Nala', 'Morgen um 10:30 Uhr: Kontrolle']); assert.deepEqual(eine(T(1, 'tierarzt', { zeit: undefined })), ['Erinnerung für Nala', 'Morgen: Kontrolle']);
+  assert.deepEqual(eine(T(0, 'training')), ['Heute für Nala', 'Kontrolle um 10:30 Uhr']);
+  assert.deepEqual(m({ ...T(1, 'tierarzt'), ...I(14), ...Z(0) }), [{ schluessel: `morgens-${D}`, titel: 'Heute für Nala', text: 'Zecken- und Flohschutz ist heute dran\nMorgen um 10:30 Uhr: Kontrolle\nImpfung: Tollwut ist in 2 Wochen fällig', dauer: 21600 }], 'alles in einer');
+  assert.deepEqual(m(T(1, 'tierarzt', { erledigt: true })), []); assert.deepEqual(m({}), []);
   // Alles andere meldet sich nie, zu keiner Uhrzeit
-  const rest = { profil: { name: 'Nala', geburtstag: '2020-03-10' }, pflege: [P('u', 'Jahresuntersuchung', 0), P('f', 'Fell bürsten', 0, { gruppe: 'pflege' }), P('s', 'Zecken absuchen', 0)], impfungen: [{ id: 'i', name: 'Tollwut', datum: '2024-03-10', naechste: D }], medikamente: [{ id: 'm', name: 'Tropfen', start: t(-5), alleTage: 1, zeiten: ['08:00', '09:00', '20:00'] }], tage: {} };
+  const rest = { profil: { name: 'Nala', geburtstag: '2020-03-10' }, pflege: [P('u', 'Jahresuntersuchung', 0), P('f', 'Fell bürsten', 0, { gruppe: 'pflege' }), P('s', 'Zecken absuchen', 0)], medikamente: [{ id: 'm', name: 'Tropfen', start: t(-5), alleTage: 1, zeiten: ['08:00', '09:00', '20:00'] }], tage: {} };
   for (let s = 0; s < 24; s++) assert.deepEqual(m(rest, `${String(s).padStart(2, '0')}:00`), [], `${s} Uhr`);
   // Uhrzeit
-  const an = (jetzt, zeit) => m(T(0), jetzt, zeit).length; assert.deepEqual([an('08:59'), an('09:00'), an('11:59'), an('12:00'), an('09:55', '10:00'), an('10:00', '10:00')], [0, 1, 1, 0, 0, 1]);
+  const an = (jetzt, zeit) => m(Z(0), jetzt, zeit).length; assert.deepEqual([an('08:59'), an('09:00'), an('11:59'), an('12:00'), an('09:55', '10:00'), an('10:00', '10:00')], [0, 1, 1, 0, 0, 1]);
   // Schutz nur April bis September: im Winter still, am 1. April dran
   const pause = { pflege: [{ ...P('z', 'Zeckenschutz', 0), ab: '2026-06-01', von: '04', bis: '09', verlauf: ['2026-09-20'] }] }; assert.deepEqual(m(pause), []); assert.equal(L.mitteilungen(pause, '2027-04-01', '09:00').length, 1);
 });

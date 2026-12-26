@@ -74,7 +74,7 @@ Eine Pflege-Aufgabe kann `von` und `bis` haben (Monat '01' bis '12', auch über 
 ## Mitteilungen aufs Handy
 
 - **App:** `js/mitteilungen.js` schaltet sie je Gerät ein und aus (Mehr → Einstellungen) und merkt die Uhrzeit, Standard 9 Uhr. `sw.js` zeigt sie an.
-- **Was und wann:** `L.mitteilungen` in `js/logik.js`. Nur Termine, Zeckenschutz und Entwurmung, nur am Tag selbst, eine Mitteilung zur eingestellten Uhrzeit. So von den Nutzerinnen gewünscht: Medikamente, Impfungen und Fellpflege melden sich bewusst nicht.
+- **Was und wann:** `L.mitteilungen` in `js/logik.js`, eine Mitteilung zur eingestellten Uhrzeit. Impfung laut Impfpass 2 Wochen vorher, Tierarzt und Impftermin am Tag vorher, andere Termine, Zeckenschutz und Entwurmung am Tag selbst. So gewünscht: Medikamente und Fellpflege melden sich bewusst nicht.
 - **Server:** `server/mitteilungen.sql` (Tabellen `nala_push*`, Zeitgeber `nala-takt` alle 5 Minuten mit pg_cron und pg_net) und die eigene Edge-Funktion `server/nala-mitteilungen` (verify_jwt aus, prüft die Sitzung selbst). Der Schlüssel des Absenders entsteht auf dem Server und verlässt ihn nicht.
 - **Ändert sich `js/logik.js`:** pushen, in `server/nala-mitteilungen/index.ts` den neuen Commit eintragen, Funktion neu veröffentlichen. Der Test in `tests/mitteilungen.test.js` erinnert daran.
 - Endet die Sitzung eines Geräts, bekommt es keine Mitteilungen mehr. Nach neuer Anmeldung meldet es sich von selbst wieder an.

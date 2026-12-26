@@ -46,7 +46,7 @@ create function public.nala_push_lage() returns jsonb language sql stable set se
   select jsonb_build_object(
     'abos', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'endpoint', endpoint, 'p256dh', p256dh, 'auth', auth, 'uhrzeit', uhrzeit)), '[]'::jsonb) from public.nala_push),
     'eintraege', (select coalesce(jsonb_agg(jsonb_build_object('sammlung', sammlung, 'id', id, 'wert', wert)), '[]'::jsonb) from public.nala_eintraege
-      where wert is not null and sammlung in ('profil', 'termine', 'pflege')))
+      where wert is not null and sammlung in ('profil', 'termine', 'impfungen', 'pflege')))
 $$;
 
 -- Vor dem Senden belegen: wahr nur beim ersten Mal, auch wenn zwei Laeufe sich ueberschneiden

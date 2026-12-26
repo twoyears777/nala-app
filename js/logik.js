@@ -464,15 +464,26 @@
 
   // ---------- Mitteilungen aufs Handy (rechnet der Server, server/nala-mitteilungen) ----------
   L.MORGENS = '09:00';
-  const meldet = (p) => L.hatSchutz(p) || /wurm|würm/i.test(p.titel || '');
-  /** Nur Termine, Zeckenschutz und Entwurmung, nur am Tag selbst, hoechstens eine am Tag. So gewuenscht: nichts anderes dazunehmen.
-   *  -> [] oder [{schluessel, titel, text, dauer}]; schluessel sorgt dafuer, dass jedes Geraet sie nur einmal bekommt, dauer in Sekunden */
+  /** Wie viele Tage vorher sich etwas meldet, null = nie. So gewuenscht: nichts anderes dazunehmen.
+   *  Impfung laut Impfpass 2 Wochen vorher, Tierarzt und Impftermin am Tag vorher, andere Termine, Zeckenschutz und Entwurmung am Tag selbst. */
+  const vorlauf = (f, pflege) => {
+    if (f.quelle === 'impfungen') return 14;
+    if (f.quelle === 'termine') return ['tierarzt', 'impfung'].includes(f.art) ? 1 : 0;
+    const p = f.quelle === 'pflege' && pflege.find((x) => x.id === f.id);
+    return p && (L.hatSchutz(p) || /wurm|würm/i.test(p.titel || '')) ? 0 : null;
+  };
+  /** Hoechstens eine am Tag -> [] oder [{schluessel, titel, text, dauer}]; schluessel sorgt dafuer, dass jedes Geraet sie nur einmal bekommt, dauer in Sekunden */
   L.mitteilungen = (d, heute, jetzt, morgens = L.MORGENS) => {
     const seit = minuten(jetzt) - minuten(morgens);
     if (seit < 0 || seit >= 180) return []; // bis 3 Stunden nachholen, falls der Server kurz weg war
-    const z = L.faelligkeiten({ termine: d.termine, pflege: (d.pflege || []).filter(meldet) }, heute).filter((f) => f.tage === 0)
-      .map((f) => (f.quelle === 'termine' ? `${f.titel}${f.zeit ? ` um ${f.zeit} Uhr` : ''}` : `${f.titel} ist heute dran`));
-    return z.length ? [{ schluessel: `morgens-${heute}`, titel: `Heute für ${d.profil?.name || 'Nala'}`, text: z.join('\n'), dauer: 6 * 3600 }] : [];
+    const l = L.faelligkeiten(d, heute).filter((f) => f.tage === vorlauf(f, d.pflege || []));
+    if (!l.length) return [];
+    const z = l.map((f) => {
+      const uhr = f.zeit ? ` um ${f.zeit} Uhr` : '';
+      if (f.quelle === 'impfungen') return `${f.titel} ist in 2 Wochen fällig`;
+      return f.quelle === 'pflege' ? `${f.titel} ist heute dran` : f.tage ? `Morgen${uhr}: ${f.titel}` : `${f.titel}${uhr}`;
+    });
+    return [{ schluessel: `morgens-${heute}`, titel: `${l[0].tage ? 'Erinnerung' : 'Heute'} für ${d.profil?.name || 'Nala'}`, text: z.join('\n'), dauer: 6 * 3600 }];
   };
 
   if (typeof module !== 'undefined') module.exports = L;
