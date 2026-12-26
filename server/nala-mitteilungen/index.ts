@@ -3,7 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { neuesPaar, oeffentlich, senden, zielGueltig, type Abo, type Paar } from "./push.ts";
 // App und Server rechnen mit derselben Logik, hier auf einen festen Stand gelegt. Aendert sich js/logik.js: Stand anpassen und neu veroeffentlichen (tests/mitteilungen.test.js achtet darauf).
-import "https://raw.githubusercontent.com/twoyears777/nala-app/a0c8b018b4e00f96f4fb3acd8901e73b594031a5/js/logik.js";
+import "https://raw.githubusercontent.com/twoyears777/nala-app/271719269bd1bd707f832649dbb6a2bd5acc10ac/js/logik.js";
 
 type Wert = Record<string, unknown>;
 type Mitteilung = { schluessel: string; titel: string; text: string; dauer: number };
