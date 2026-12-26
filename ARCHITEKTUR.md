@@ -32,3 +32,23 @@ Namen: tippen, streicheln, freude, erledigt, gespeichert, geloescht, hinweis
 ## Gestaltung
 Farben aus den Fotos: Petrol als Bühne, Himbeerrosa (Kissen) als einziger Akzent, Weiß und warme Felltöne als Flächen; hell und dunkel per light-dark().
 Schrift: Gabarito (Titel), Figtree (Text). Keine Emoji-Symbole, eigene SVG-Symbole. Ziel ist zuerst das iPhone (390 px), dann 720 px, dann Desktop.
+
+## Betrieb (seit 26.12.2026)
+Die App ist für eine andere Person gedacht und läuft NICHT in claude.ai, sondern als eigenständige, installierbare Web-App (PWA) auf GitHub Pages
+(https://twoyears777.github.io/nala-app/, Wurzel des Repos, alle Pfade relativ). Daten liegen auf dem Server (Supabase, Frankfurt), dazu eine Kopie auf dem Gerät.
+
+## Server (server/schema.sql, server/nala/index.ts)
+Eine einzige Adresse: `POST https://ooyidrnrxhbxlfohvxrm.supabase.co/functions/v1/nala`, JSON, Kopfzeile `x-nala-sitzung` (64 Hex-Zeichen), kein API-Schlüssel nötig.
+| tu | hinein | heraus |
+|---|---|---|
+| einrichten | code, kennwort (10 bis 72 Bytes) | sitzung |
+| anmelden | kennwort | sitzung |
+| abmelden | | ok |
+| kennwort | alt, neu | ok (alle anderen Geräte abgemeldet) |
+| lesen | seit (0 = alles) | stand, eintraege: [{sammlung, id, wert oder null = gelöscht, fassung}] |
+| schreiben | aenderungen: höchstens 200 [{sammlung, id, wert oder null, mischen?}] | ergebnis: [{sammlung, id, fassung}], alles oder nichts |
+| datei-hoch | typ, groesse (höchstens 20 MB; jpeg, png, webp, gif, pdf) | id, url (dorthin PUT mit Content-Type) |
+| datei-urls | ids (höchstens 200) | urls: {id: Adresse, 24 h gültig} |
+| datei-weg | id | ok |
+Fehler: `{fehler}` mit 400 ungueltig / typ / kennwort_laenge / nicht_eingerichtet, 401 abgemeldet, 403 falsch, 413 zu_gross, 429 zu_oft (15 Min. Sperre), 507 voll, 500 server.
+`mischen: true` ergänzt bei `tage` nur die Felder in `gaben`. Es gibt genau einen Zugang, deshalb keinen Benutzernamen. Vergessenes Kennwort: neuer Einrichtungscode (setzt der Betreiber).

@@ -83,7 +83,7 @@ end $$;
 
 create function public.nala_sitzung(p_token text) returns boolean language plpgsql set search_path to '' as $$
 begin
-  update public.nala_sitzungen set zuletzt = now() where token_hash = public.nala_hash(p_token) and zuletzt < now() - interval '1 day';
+  update public.nala_sitzungen set zuletzt = now() where token_hash = public.nala_hash(p_token) and zuletzt < now() - interval '1 day' and zuletzt > now() - interval '400 days';
   return exists (select 1 from public.nala_sitzungen where token_hash = public.nala_hash(p_token) and zuletzt > now() - interval '400 days');
 end $$;
 
