@@ -3,7 +3,7 @@
   const N = (window.Nala = window.Nala || {});
   const { $, $$, h } = N, L = N.logik, S = N.speicher, U = N.ui, A = N.ansichten;
   const TABS = ['nala', 'termine', 'gesundheit', 'tagebuch', 'mehr'];
-  let ort = { tab: 'nala', teil: null }, letzterTag = L.heute(), letztesHtml = '';
+  let ort = { tab: 'nala', teil: null }, letztesHtml = '';
 
   // ---------- Wege: #termine, #gesundheit-gewicht ----------
   const lesen = () => {
@@ -11,38 +11,39 @@
     if (!TABS.includes(tab)) return { tab: 'nala', teil: null };
     return { tab, teil: teil && A[tab].teile?.includes(teil) ? teil : null };
   };
-  N.tu.gehe = (el) => { U.alleZu(); location.hash = el.dataset.ziel; };
-  addEventListener('hashchange', () => { U.alleZu(); ort = lesen(); letztesHtml = ''; N.neuZeichnen(); scrollTo(0, 0); $('#ansicht').focus({ preventScroll: true }); });
+  N.tu.gehe = (el) => U.gehe(el.dataset.ziel);
+  addEventListener('hashchange', () => { U.alleZu(); if (N.codeAusAdresse()) letztesHtml = ''; ort = lesen(); letztesHtml = ''; N.neuZeichnen(); scrollTo(0, 0); $('#ansicht').focus({ preventScroll: true }); });
 
   // ---------- Zeichnen ----------
   const lageText = () => {
-    if (S.fehler) return 'Speicher nicht erreichbar';
-    if (!S.bereit()) return S.langsam ? 'Deine Daten sind gerade nicht erreichbar' : 'Einträge werden geladen …';
-    const { offen: n, gaben, d, heute } = N.lage();
+    if (!S.angemeldet()) return '';
+    if (!S.bereit()) return S.zustand().art === 'gesichert' ? 'Einträge werden geladen …' : 'Deine Einträge sind gerade nicht erreichbar';
+    const { offen: n, gaben, d, heute, jetztDran } = N.lage();
+    if (!n && jetztDran.some((f) => f.quelle === 'profil')) return `Heute hat ${d.profil.name} Geburtstag`;
     const geschafft = gaben.length || d.pflege.some((p) => p.verlauf?.includes(heute)) || d.termine.some((t) => t.erledigtAm === heute);
     return n === 0 ? (geschafft ? 'Alles erledigt für heute' : 'Heute steht nichts an') : n === 1 ? '1 Sache steht an' : `${n} Sachen stehen an`;
   };
+  let neueFassung = null;
   const banner = () => {
-    if (S.fehler) return h`<p class="banner fehler">${S.fehler}</p>`;
-    if (S.langsam) return h`<p class="banner">${S.bereit() ? 'Die Anzeige ist vielleicht nicht aktuell.' : 'Der Speicher antwortet gerade nicht. Sobald er wieder da ist, geht es von selbst weiter.'}</p>`;
-    if (S.art === 'geraet' && ort.tab !== 'nala' && !N.merker.lesen('geraetOk')) return h`<p class="banner"><span>Deine Einträge werden nur auf diesem Gerät gespeichert.</span><button type="button" class="textknopf" data-tu="geraetOk">Verstanden</button></p>`;
-    if (S.art === 'konto' && S.bereit() && geraetReste.length) return h`<p class="banner"><span>Auf diesem Gerät liegen noch ${geraetReste.length} ältere Einträge.</span><button type="button" class="textknopf" data-tu="resteHolen">Ins Konto übernehmen</button></p>`;
-    return '';
+    const z = S.zustand(), ab = S.abgelehnt().length;
+    return h`${neueFassung ? h`<p class="banner"><span>Neue Version da.</span><button type="button" class="textknopf" data-tu="neuLaden">Neu laden</button></p>` : ''}
+      ${ab && !(ort.tab === 'mehr' && ort.teil === 'sicherung') ? h`<p class="banner fehler"><span>${ab === 1 ? 'Eine Änderung konnte' : `${ab} Änderungen konnten`} nicht gesichert werden.</span><a class="textknopf" href="#mehr-sicherung">Ansehen</a></p>` : ''}
+      ${S.fluechtig ? h`<p class="banner fehler">Dieser Browser kann keine Kopie auf dem Gerät aufheben. Lass die App offen, bis „Gesichert“ dasteht.</p>` : ''}
+      ${!S.bereit() && z.art !== 'gesichert' ? h`<p class="banner">${z.art === 'offline' && !navigator.onLine ? 'Kein Internet. Auf diesem Gerät liegt noch keine Kopie, deshalb geht es weiter, sobald du wieder online bist.' : 'Der Server antwortet gerade nicht. Sobald er wieder da ist, geht es von selbst weiter.'}</p>${N.notNummern()}`
+        : z.art === 'stoerung' ? h`<p class="banner fehler">${z.text}.</p>` : z.art === 'offline' && ort.tab !== 'nala' ? h`<p class="banner still">${z.text}</p>` : ''}`;
   };
-  let geraetReste = [], resteGeprueft = false;
-  N.tu.geraetOk = () => { N.merker.schreiben('geraetOk', true); N.neuZeichnen(); };
-  N.tu.resteHolen = async () => { if (await N.einspielen({ eintraege: geraetReste }, 'Einträge übernehmen?', 'Die Einträge von diesem Gerät kommen in dein Konto. Gleiche Einträge werden ersetzt.')) { S.geraetLeeren(); geraetReste = []; N.neuZeichnen(); } };
 
   N.neuZeichnen = () => {
-    const a = A[ort.tab], p = S.daten().profil, haupt = $('#ansicht');
-    document.body.dataset.tab = ort.tab;
+    const drin = S.angemeldet() || U.offen(); // ein offenes Blatt darf erst zu Ende gebracht werden
+    const a = drin ? A[ort.tab] : N.anmeldeseite, tab = drin ? ort.tab : 'nala', p = S.daten().profil, haupt = $('#ansicht'), z = S.zustand();
+    document.body.dataset.tab = tab; document.body.classList.toggle('draussen', !drin);
+    N.darstellung.anwenden();
     $$('#tabs a').forEach((x) => (x.dataset.tab === ort.tab ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current')));
-    if (S.art === 'konto' && S.bereit() && !resteGeprueft) { resteGeprueft = true; geraetReste = S.geraetReste(); }
     $('#hundname').textContent = p.name;
-    $('#hundalter').textContent = L.alterText(p.geburtstag, L.heute(), p.ungefaehr);
+    $('#hundalter').textContent = !drin ? '' : L.alterText(p.geburtstag, L.heute(), p.ungefaehr);
     $('#hundlage').textContent = lageText();
-    $('#geraethinweis').hidden = S.art !== 'geraet';
-    const html = String(h`${banner()}${ort.tab !== 'nala' ? h`<div class="seitenkopf">${ort.tab === 'mehr' && ort.teil ? h`<a class="textknopf zurueck" href="#mehr">${N.symbol('zurueck')} Mehr</a>` : h`<h1>${a.titel}</h1>`}<div>${S.bereit() && a.kopf ? a.kopf() : ''}<button type="button" class="rund" data-tu="suche" aria-label="Suchen">${N.symbol('suche')}</button></div></div>` : ''}${S.bereit() ? a.zeichnen(ort.teil) : h`<div class="laden" aria-hidden="true"><i></i><i></i><i></i></div>`}`);
+    const st = $('#sicherstand'); st.hidden = !S.bereit(); st.className = `stand ${z.art}`; if ($('span', st).textContent !== z.text) $('span', st).textContent = z.text;
+    const html = !drin ? String(a.zeichnen()) : String(h`${banner()}${ort.tab !== 'nala' ? h`<div class="seitenkopf">${ort.tab === 'mehr' && ort.teil ? h`<a class="textknopf zurueck" href="#mehr">${N.symbol('zurueck')} Mehr</a>` : h`<h1>${a.titel}</h1>`}<div>${S.bereit() && a.kopf ? a.kopf() : ''}<button type="button" class="rund" data-tu="suche" aria-label="Suchen">${N.symbol('suche')}</button></div></div>` : ''}${S.bereit() ? a.zeichnen(ort.teil) : h`<div class="laden" aria-hidden="true"><i></i><i></i><i></i></div>`}`);
     if (html !== letztesHtml) {
       const aktiv = document.activeElement, k = haupt.contains(aktiv) && aktiv !== haupt ? aktiv.dataset.k || aktiv.id : null, offen = $$('details', haupt).map((x) => x.open);
       haupt.innerHTML = letztesHtml = html;
@@ -50,15 +51,18 @@
       if (k) (N.$(`[data-k="${CSS.escape(k)}"]`, haupt) || document.getElementById(k))?.focus({ preventScroll: true });
       a.danach?.();
     }
+    a.immer?.();
     punkteNeu();
     U.blaetterNeu();
-    N.hund?.pause?.(ort.tab !== 'nala');
+    N.bilderNeu();
+    N.hund?.pause?.(tab !== 'nala');
   };
+  N.blaetterZu = () => { if (!S.angemeldet()) N.neuZeichnen(); };
 
   // ---------- Buehne ----------
   const PUNKTE = ['nacken', 'ohren', 'zaehne', 'brust', 'bauch', 'fell', 'pfoten'];
   // Lage auf der Ersatzzeichnung, in Prozent
-  const ERSATZ = { ohren: [37, 17], zaehne: [50, 47], nacken: [70, 40], brust: [50, 63], bauch: [36, 74], fell: [67, 67], pfoten: [44, 91] };
+  const ERSATZ = { ohren: [37, 17], zaehne: [33, 46], nacken: [70, 40], brust: [50, 63], bauch: [36, 74], fell: [67, 67], pfoten: [44, 91] };
   let knoepfe = {}, dreiD = false;
   const punkteBauen = () => {
     N.fuelle($('#punkte'), PUNKTE.map((z) => h`<button type="button" class="punkt" data-tu="zone" data-zone="${z}">${N.symbol(N.art('zonen', z)[1])}<i hidden></i><span>${N.punktName(z)}</span></button>`));
@@ -78,6 +82,7 @@
   /** Knoepfe ueber dem Modell mitfuehren und sanft auseinanderschieben, damit sich keine zwei ueberdecken */
   const punkteFuehren = () => {
     const l = N.hund.punktLage(), W = $('#buehne').clientWidth, H = $('#buehne').clientHeight, p = l.map((x) => ({ ...x }));
+    const maul = p.find((x) => x.id === 'zaehne'); if (maul) maul.y += H * 0.075; // unter das Kinn, damit Augen und Schnauze frei bleiben
     for (let r = 0; r < 6; r++) for (let i = 0; i < p.length; i++) for (let j = i + 1; j < p.length; j++) {
       const dx = p[j].x - p[i].x, dy = p[j].y - p[i].y, d = Math.hypot(dx, dy) || 1;
       if (d < 46) { const s = (46 - d) / 2 / d; p[i].x -= dx * s; p[i].y -= dy * s; p[j].x += dx * s; p[j].y += dy * s; }
@@ -97,36 +102,63 @@
       N.hund = N.hund3d?.starten($('#hund'), { punkte: PUNKTE.map((z) => ({ id: z, zone: z })), beiPunkt: (id) => N.zoneOeffnen(id), beiStreicheln: () => N.ton('streicheln'), beiBereit: () => setTimeout(bereit, 0) }) || null;
       if (!N.hund) throw new Error('kein WebGL2');
       N.hund.beiBild(() => { if (dreiD) punkteFuehren(); });
-      N.hund.pause(ort.tab !== 'nala');
+      N.hund.pause(document.body.dataset.tab !== 'nala');
     } catch (e) { console.info('3D nicht verfügbar:', e.message); N.hund = null; dreiD = false; b.classList.remove('wartet', 'da'); b.classList.add('ersatz'); ersatzLage(); }
   };
 
   // ---------- Entwurf ----------
-  const entwurf = () => { const o = U.offenesFormular; return o?.beruehrt ? { typ: o.typ, id: o.id, werte: o.werte, am: Date.now() } : null; };
   let warten = null;
   const entwurfOeffnen = () => {
     if (!warten || !S.bereit()) return;
     const e = warten; warten = null;
     if (!e?.typ || !N.formulare[e.typ] || !e.werte || Date.now() - e.am > 864e5) return N.merker.schreiben('entwurf', null);
     const { id, erstellt, ...w } = e.werte;
-    if (N.formulare[e.typ](e.id, { ...w, __entwurf: true })) U.meldung('Dein Entwurf ist wieder da.');
+    if (N.formulare[e.typ](e.id, { ...w, __entwurf: true, __urspr: e.urspr })) U.meldung('Dein Entwurf ist wieder da.');
+    else N.merker.schreiben('entwurf', null); // Eintrag gibt es nicht mehr
+  };
+
+  // ---------- Offline-Dateien und neue Versionen (sw.js) ----------
+  const dienstStarten = async () => {
+    if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
+      if (!reg) return;
+      const bereit = (w) => { if (w && navigator.serviceWorker.controller) { neueFassung = w; N.neuZeichnen(); } };
+      bereit(reg.waiting);
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') bereit(reg.waiting || w); }); });
+      let zuletzt = Date.now();
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - zuletzt > 36e5) { zuletzt = Date.now(); reg.update().catch(() => {}); } });
+      let laedt = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (laedt) return;
+        if (!gedrueckt) { neueFassung = neueFassung || true; return N.neuZeichnen(); } // ein anderer Tab hat aktualisiert: hier nicht ungefragt neu laden
+        laedt = true; location.reload();
+      });
+    } catch (e) { console.warn('Offline-Dateien', e); }
+  };
+  let gedrueckt = false;
+  N.tu.neuLaden = () => {
+    U.entwurfMerken(); gedrueckt = true;
+    if (neueFassung?.state === 'installed') { neueFassung.postMessage('uebernehmen'); setTimeout(() => location.reload(), 4000); } else location.reload();
   };
 
   // ---------- Start ----------
-  const los = (stand) => {
+  const los = () => {
+    if (history.state?.nalaBlatt) history.replaceState(null, '');
+    N.codeAusAdresse();
     ort = lesen();
-    warten = stand?.entwurf || N.merker.lesen('entwurf');
+    warten = N.merker.lesen('entwurf');
     N.fuelle($('#tabs'), [['nala', 'Nala', 'pfote'], ['termine', 'Termine', 'kalender'], ['gesundheit', 'Gesundheit', 'herz'], ['tagebuch', 'Tagebuch', 'buch'], ['mehr', 'Mehr', 'mehr']].map(([id, t, sy]) => h`<a href="#${id}" data-tab="${id}">${N.symbol(sy)}<span>${t}</span></a>`));
     N.fuelle($('#buehnenknoepfe [data-tu=suche]'), N.symbol('suche')); N.fuelle($('#buehnenknoepfe [data-tu=gehe]'), N.symbol('notfall'));
     punkteBauen(); N.neuZeichnen();
     S.starten(() => { N.neuZeichnen(); entwurfOeffnen(); });
     // Erst die Seite zeigen, dann das grosse Modell laden
     requestAnimationFrame(() => setTimeout(hundStarten, 30));
+    if (document.readyState === 'complete') setTimeout(dienstStarten, 500); else addEventListener('load', () => setTimeout(dienstStarten, 500), { once: true });
   };
-  const tagPruefen = () => { if (document.hidden) return; const t = L.heute(); if (t !== letzterTag || S.bereit()) { letzterTag = t; N.neuZeichnen(); } };
+  // Neuer Tag, neue Uhrzeit: Faelligkeiten stimmen auch, wenn die App offen bleibt
+  const tagPruefen = () => { if (!document.hidden) N.neuZeichnen(); };
   document.addEventListener('visibilitychange', tagPruefen);
-  setInterval(tagPruefen, 60000); // neuer Tag, neue Uhrzeit: Faelligkeiten stimmen auch, wenn die App offen bleibt
-  addEventListener('storage', (e) => { if (e.key === 'nala.daten' && S.art === 'geraet') S.geraetNeuLesen(); });
-  try { window.claude?.hot?.snapshot(() => ({ entwurf: entwurf() })); } catch (e) { console.warn(e); }
-  if (window.claude?.hot?.ready) window.claude.hot.ready(los); else los(window.claude?.hot?.data);
+  setInterval(tagPruefen, 60000);
+  los();
 })();

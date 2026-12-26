@@ -2,7 +2,7 @@
 (() => {
   const N = (window.Nala = window.Nala || {});
   const { h } = N, L = N.logik, S = N.speicher, U = N.ui;
-  let art = N.merker.lesen('terminart') === 'monat' ? 'monat' : 'liste', monat = null, tag = null;
+  let art = N.merker.lesen('terminart') === 'monat' ? 'monat' : 'liste', monat = null, tag = null, tagWar = null;
 
   const fertigZeile = (t, unter) => U.zeile({ symbol: N.art('termine', t.art)[1], titel: t.titel, unter, tu: 'terminAuf', daten: { id: t.id } });
   const liste = (d, faellig, heute) => {
@@ -12,7 +12,9 @@
       ${fertig.length ? h`<details><summary>Erledigte Termine (${fertig.length})</summary><ul class="liste">${fertig.slice(0, 100).map((t) => fertigZeile(t, [L.datumText(t.erledigtAm || t.datum), t.ergebnis].filter(Boolean).join(': ')))}</ul></details>` : ''}`;
   };
   const kalender = (d, faellig, heute) => {
-    monat = monat || heute.slice(0, 7); tag = tag || heute;
+    // Nach Mitternacht wandert die Auswahl mit, wenn sie auf "heute" stand
+    if (tagWar && tagWar !== heute && tag === tagWar) { if (monat === tagWar.slice(0, 7)) monat = heute.slice(0, 7); tag = heute; }
+    tagWar = heute; monat = monat || heute.slice(0, 7); tag = tag || heute;
     const erster = monat + '-01', leer = L.wochentag(erster), tage = L.tageBis(erster, L.plusMonate(erster, 1));
     const je = {}, dazu = (t, x) => (je[t] = je[t] || []).push(x);
     faellig.forEach((f) => dazu(f.datum, { f }));
@@ -44,41 +46,41 @@
     const id = el.dataset.id;
     U.blatt({ titel: 'Termin', klasse: 'halbhoch', inhalt: () => {
       const t = S.hole('termine', id), heute = L.heute();
-      if (!t) return h`<p>Dieser Termin ist gelöscht.</p>`;
+      if (!t) return null;
+      const kosten = N.terminKosten(id), folge = t.folgeId && S.hole('termine', t.folgeId);
       const f = L.faelligkeiten({ termine: [t] }, heute)[0];
       const paar = (a, b) => b && h`<div><dt>${a}</dt><dd class="umbruch">${b}</dd></div>`;
-      return h`<p class="termintitel">${t.titel}</p><dl class="daten">${paar('Wann', `${L.TAGE[L.wochentag(t.datum)]}, ${L.datumText(t.datum)}${t.zeit ? `, ${t.zeit} Uhr` : ''}`)}${paar('Ort', t.ort)}${paar('Art', N.art('termine', t.art)[0])}${paar('Notiz', t.notiz)}${t.erledigt && paar('Erledigt', L.datumText(t.erledigtAm || t.datum))}${paar('Ergebnis', t.ergebnis)}</dl>
+      return h`<p class="termintitel">${t.titel}</p><dl class="daten">${paar('Wann', `${L.TAGE[L.wochentag(t.datum)]}, ${L.datumText(t.datum)}${t.zeit ? `, ${t.zeit} Uhr` : ''}`)}${paar('Ort', t.ort)}${paar('Art', N.art('termine', t.art)[0])}${paar('Notiz', t.notiz)}${t.erledigt && paar('Erledigt', L.datumText(t.erledigtAm || t.datum))}${paar('Ergebnis', t.ergebnis)}${paar('Kosten', kosten && L.euro(kosten.betrag))}${paar('Folgetermin', folge && L.datumText(folge.datum))}</dl>
       <div class="knopfreihe">${!t.erledigt ? h`<button type="button" class="knopf haupt" data-tu="erledigen" data-quelle="termine" data-id="${id}">${N.symbol('haken')} Erledigt</button>` : h`<button type="button" class="knopf" data-tu="wiederOffen" data-id="${id}">Wieder öffnen</button>`}<button type="button" class="knopf" data-tu="aendern" data-typ="termin" data-id="${id}">Bearbeiten</button>${f && f.tage >= 0 ? h`<button type="button" class="knopf" data-tu="kalenderEiner" data-schluessel="${f.schluessel}">${N.symbol('glocke')} In den Kalender</button>` : ''}</div>`;
     } });
   };
   N.tu.wiederOffen = async (el) => {
-    const { id, ...t } = S.hole('termine', el.dataset.id);
-    try { await S.setzen('termine', id, { ...t, erledigt: false, erledigtAm: undefined }); } catch (e) { U.meldung(e.message, { art: 'fehler' }); }
+    const { id, ...t } = S.hole('termine', el.dataset.id) || {};
+    if (!id) return;
+    const k = await N.kostenFrage(id, 'Termin wieder öffnen');
+    if (k === null) return;
+    try { await S.schreiben([{ s: 'termine', id, wert: { ...t, erledigt: false, erledigtAm: undefined } }, ...(k === 'weg' ? [{ s: 'ausgaben', id: N.terminKosten(id).id, wert: null }] : [])]); } catch (e) { U.meldung(e.message, { art: 'fehler' }); }
   };
 
   // ---------- Kalender ----------
-  /** true, wenn die Datei uebergeben wurde. Ablehnen durch die Person ist kein Fehler. */
-  N.dateiGeben = async (name, text, typ) => {
-    try { if (await S.herunterladen(name, text, typ)) return true; }
-    catch (e) { if (/declin|cancel|abort|denied/i.test(`${e?.code} ${e?.message}`)) return false; }
-    U.meldung('Herunterladen ist hier gerade nicht möglich.', { art: 'fehler' });
-    return false;
+  N.dateiGeben = (name, text, typ) => {
+    try { S.herunterladen(name, text, typ); return true; } catch (e) { console.warn(e); U.meldung('Herunterladen ist hier gerade nicht möglich.', { art: 'fehler' }); return false; }
   };
   N.tu.kalenderEiner = (el) => {
     const { d, heute, faellig } = N.lage(), f = faellig.find((x) => x.schluessel === el.dataset.schluessel);
     if (!f) return U.meldung('Dieser Termin ist nicht mehr offen.');
     const b = U.blatt({ titel: 'In den Kalender', klasse: 'klein', inhalt: () => h`<p><b>${f.titel}</b><br>${L.datumText(f.datum)}${f.zeit ? `, ${f.zeit} Uhr` : ''}</p><div class="knopfstapel"><button type="button" class="knopf haupt" data-ics>Kalenderdatei (iPhone, Outlook)</button><a class="knopf" href="${L.googleLink(f, d.profil.name)}" target="_blank" rel="noopener">Google Kalender öffnen</a></div>` });
-    b.koerper.addEventListener('click', async (e) => { if (e.target.closest('[data-ics]') && await N.dateiGeben('nala-termin.ics', L.ics([f], [], heute, d.profil.name), 'text/calendar')) b.zu(); });
+    b.koerper.addEventListener('click', (e) => { if (e.target.closest('[data-ics]') && N.dateiGeben('nala-termin.ics', L.ics([f], [], heute, d.profil.name), 'text/calendar')) b.zu(); });
   };
   N.tu.erinnern = () => {
     const { d, heute, faellig } = N.lage(), aktiv = d.medikamente.filter((m) => ['aktiv', 'geplant'].includes(L.medStatus(m, heute)));
     const b = U.blatt({ titel: 'Erinnerungen aufs Handy', klasse: 'klein', inhalt: () => h`<p>Diese App kann von sich aus keine Mitteilungen schicken. Dein Kalender kann es: Lade die Datei und öffne sie auf dem Handy.</p>
       <ul class="auswahl"><li><label><input type="checkbox" id="ics-termine" ${faellig.length ? h`checked` : h`disabled`}><span><b>Termine, Impfungen, Pflege</b><small>${faellig.length === 1 ? '1 Eintrag' : `${faellig.length} Einträge`}</small></span></label></li><li><label><input type="checkbox" id="ics-med" ${aktiv.length ? h`checked` : h`disabled`}><span><b>Medikamente</b><small>${aktiv.length ? 'Zu jeder Uhrzeit, wiederkehrend' : 'Keine aktiven Medikamente'}</small></span></label></li></ul>
       <p class="hinweistext">Änderst du später etwas, lade die Datei noch einmal.</p>`, fuss: h`<button type="button" class="knopf haupt" data-los>Kalenderdatei laden</button>` });
-    N.$('[data-los]', b.el).onclick = async () => {
+    N.$('[data-los]', b.el).onclick = () => {
       const t = N.$('#ics-termine', b.el).checked, m = N.$('#ics-med', b.el).checked;
       if (!t && !m) return U.meldung('Bitte etwas ankreuzen.');
-      if (await N.dateiGeben('nala-erinnerungen.ics', L.ics(t ? faellig : [], m ? aktiv : [], heute, d.profil.name), 'text/calendar')) b.zu();
+      if (N.dateiGeben('nala-erinnerungen.ics', L.ics(t ? faellig : [], m ? aktiv : [], heute, d.profil.name), 'text/calendar')) b.zu();
     };
   };
 })();

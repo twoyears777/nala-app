@@ -1,0 +1,18 @@
+{
+  "name": "Nala",
+  "short_name": "Nala",
+  "description": "Termine, Gesundheit, Pflege und Tagebuch von Nala an einem Ort.",
+  "lang": "de",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#176f6d",
+  "theme_color": "#176f6d",
+  "icons": [
+    { "src": "symbole/symbol-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "symbole/symbol-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "symbole/maske-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "symbole/maske-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

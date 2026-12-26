@@ -61,6 +61,12 @@
     const t = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
     return /^-?\d+(\.\d+)?$|^-?\.\d+$/.test(t) ? Number(t) : null;
   };
+  /** Geldbetrag auf Cent genau. Anders als bei L.zahl ist der Punkt vor drei Ziffern ein Tausenderpunkt: 1.250 = 1250. */
+  L.geld = (v) => {
+    const s = typeof v === 'string' ? v.replace(/[\s€]/g, '') : v;
+    const n = L.zahl(typeof s === 'string' && /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
+    return n === null ? null : Math.round(n * 100) / 100;
+  };
   L.zahlText = (n, stellen = 1) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: stellen }).format(n);
   L.kg = (n) => `${L.zahlText(n, 2)} kg`;
   L.euro = (n) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n);
@@ -108,9 +114,9 @@
     profil: { name: T(60), rasse: T(80), geschlecht: W('weiblich', 'maennlich'), kastriert: W('ja', 'nein'), geburtstag: D, ungefaehr: B, farbe: T(120), groesse: Zahl(5, 130),
       chip: T(40), register: T(80), ausweis: T(60), steuer: T(60), versicherung: T(120), police: T(80), halter: T(120), telefon: T(60), notiz: T(2000),
       gewichtVon: Zahl(0.1, 150), gewichtBis: Zahl(0.1, 150), futter: T(120), kcal: Zahl(10, 900), faktor: Zahl(0.5, 5), mahlzeiten: Zahl(1, 8), fotoId: T(200) },
-    termine: { art: W('tierarzt', 'impfung', 'friseur', 'training', 'betreuung', 'sonstiges'), titel: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, ort: T(200), notiz: T(4000), erledigt: B, erledigtAm: D, ergebnis: T(4000) },
+    termine: { art: W('tierarzt', 'impfung', 'friseur', 'training', 'betreuung', 'sonstiges'), titel: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, ort: T(200), notiz: T(4000), erledigt: B, erledigtAm: D, ergebnis: T(4000), folgeId: T(120) },
     impfungen: { name: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, naechste: D, mittel: T(120), charge: T(60), praxis: T(120), notiz: T(2000) },
-    medikamente: { name: { ...T(120), pflicht: 1 }, dosis: T(120), grund: T(200), start: { ...D, pflicht: 1 }, ende: D, alleTage: { ...Zahl(1, 365), ganz: 1 }, zeiten: { t: 'zeiten' }, pausiert: B, notiz: T(2000) },
+    medikamente: { name: { ...T(120), pflicht: 1 }, dosis: T(120), grund: T(200), start: { ...D, pflicht: 1 }, ende: D, alleTage: { ...Zahl(1, 365), ganz: 1 }, zeiten: { t: 'zeiten' }, pausiert: B, notiz: T(2000), frueher: { t: 'plaene' } },
     pflege: { titel: { ...T(120), pflicht: 1 }, gruppe: W('vorsorge', 'pflege'), zone: { t: 'wahl', werte: L.ZONEN }, anzahl: { ...Zahl(1, 365), ganz: 1, pflicht: 1 }, einheit: { ...W(...L.EINHEITEN), pflicht: 1 }, ab: { ...D, pflicht: 1 }, verlauf: { t: 'daten' }, mittel: T(120), notiz: T(2000) },
     gewicht: { datum: { ...D, pflicht: 1 }, kg: { ...Zahl(0.1, 150), pflicht: 1 }, notiz: T(500) },
     tagebuch: { art: { ...W('gassi', 'symptom', 'futter', 'verdauung', 'training', 'notiz'), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, titel: T(120), text: T(4000), minuten: Zahl(0, 1440), km: Zahl(0, 200), staerke: { ...Zahl(1, 3), ganz: 1 }, fotos: { t: 'ids' } },
@@ -121,6 +127,8 @@
     tage: { gaben: { t: 'gaben' } },
   };
   L.SAMMLUNGEN = Object.keys(L.SCHEMA);
+  L.MAX_FOTOS = 20;
+  const MAX_VERLAUF = 5000; // bei taeglicher Pflege ueber 13 Jahre
   const wert = (f, v) => {
     if (v === null || v === undefined || v === '') return undefined;
     switch (f.t) {
@@ -131,8 +139,13 @@
       case 'zahl': { const n = L.zahl(v); return n === null || n < f.min || n > f.max || (f.ganz && !Number.isInteger(n)) ? undefined : n; }
       case 'wahl': return f.werte.includes(v) ? v : undefined;
       case 'zeiten': return Array.isArray(v) ? [...new Set(v.filter(L.zeitGueltig))].sort().slice(0, 12) : undefined;
-      case 'daten': return Array.isArray(v) ? [...new Set(v.filter(L.datumGueltig))].sort().slice(-80) : undefined;
-      case 'ids': return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && /^[\w.~:@+-]{1,200}$/.test(x)).slice(0, 20) : undefined;
+      case 'daten': return Array.isArray(v) ? [...new Set(v.filter(L.datumGueltig))].sort().slice(-MAX_VERLAUF) : undefined;
+      case 'ids': return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && /^[\w.~:@+-]{1,200}$/.test(x)).slice(0, L.MAX_FOTOS) : undefined;
+      case 'plaene': return Array.isArray(v) ? v.slice(-60).map((x) => {
+        if (!x || !L.datumGueltig(x.bis) || !L.datumGueltig(x.start)) return null;
+        const n = Number.isInteger(x.alleTage) && x.alleTage >= 1 && x.alleTage <= 365 ? x.alleTage : 1;
+        return { bis: x.bis, start: x.start, alleTage: n, zeiten: wert({ t: 'zeiten' }, x.zeiten) || [], ...(L.datumGueltig(x.ende) ? { ende: x.ende } : {}), ...(x.pausiert === true ? { pausiert: true } : {}) };
+      }).filter(Boolean) : undefined;
       case 'gaben': {
         if (typeof v !== 'object' || Array.isArray(v)) return undefined;
         const o = {};
@@ -190,15 +203,35 @@
     return L.tageBis(m.start, tag) % (m.alleTage || 1) === 0;
   };
   L.medStatus = (m, heute) => (m.ende && m.ende < heute ? 'beendet' : m.pausiert ? 'pausiert' : m.start > heute ? 'geplant' : 'aktiv');
-  /** Gaben eines Tages: [{schluessel, med, zeit, gegeben, verpasst}] */
+  const PLANFELDER = ['start', 'ende', 'alleTage', 'zeiten', 'pausiert'];
+  const planVon = (m) => ({ start: m.start, ende: m.ende || undefined, alleTage: m.alleTage || 1, zeiten: m.zeiten?.length ? m.zeiten : ['08:00'], pausiert: m.pausiert || undefined });
+  /** Aendert sich der Plan, bleibt der alte fuer die Tage bis gestern stehen. Sonst saehen gegebene Dosen im Rueckblick wie vergessen aus. */
+  L.planWechsel = (alt, neu, heute) => {
+    const a = planVon(alt), gestern = L.plusTage(heute, -1), frueher = alt.frueher || [];
+    if (PLANFELDER.every((k) => JSON.stringify(a[k]) === JSON.stringify(planVon(neu)[k])) || a.start > gestern || frueher.at(-1)?.bis >= gestern) return { ...neu, frueher };
+    return { ...neu, frueher: [...frueher, { bis: gestern, ...a }] };
+  };
+  /** Der Plan, der an diesem Tag galt */
+  L.planAm = (m, tag) => { const p = (m.frueher || []).find((x) => tag <= x.bis); return p ? { ...m, ende: undefined, pausiert: undefined, ...p } : m; };
+  const minuten = (z) => +z.slice(0, 2) * 60 + +z.slice(3);
+  /**
+   * Gaben eines Tages: [{schluessel, med, zeit, gegeben, verpasst}].
+   * Gespeicherte Gaben gehen nie verloren: passt eine nicht mehr zum Plan (Uhrzeit geaendert, pausiert ...), zaehlt sie fuer die
+   * naechstgelegene offene Uhrzeit des Tages, sonst steht sie als zusaetzliche Zeile da. So wird keine Dosis doppelt gegeben.
+   */
   L.gaben = (medikamente, tagDoc, tag, jetzt = null) => {
     const g = tagDoc?.gaben || {}, l = [];
     for (const m of medikamente || []) {
-      if (!L.medAktivAm(m, tag)) continue;
-      for (const zeit of m.zeiten?.length ? m.zeiten : ['08:00']) {
-        const schluessel = L.gabeSchluessel(m.id, zeit), gegeben = g[schluessel] || null;
-        l.push({ schluessel, med: m, zeit, gegeben, verpasst: !gegeben && jetzt !== null && zeit < jetzt });
+      const plan = L.planAm(m, tag), geplant = L.medAktivAm(plan, tag) ? (plan.zeiten?.length ? plan.zeiten : ['08:00']) : [];
+      const zeilen = geplant.map((zeit) => { const schluessel = L.gabeSchluessel(m.id, zeit); return { schluessel, med: m, zeit, gegeben: g[schluessel] || null }; });
+      const eigene = new Set(zeilen.map((z) => z.schluessel));
+      const uebrig = Object.keys(g).filter((k) => g[k] && !eigene.has(k) && k.startsWith(m.id + '_') && /^([01]\d|2[0-3])[0-5]\d$/.test(k.slice(m.id.length + 1))).sort();
+      for (const k of uebrig) {
+        const r = k.slice(m.id.length + 1), zeit = `${r.slice(0, 2)}:${r.slice(2)}`;
+        const ziel = zeilen.filter((z) => !z.gegeben).sort((a, b) => Math.abs(minuten(a.zeit) - minuten(zeit)) - Math.abs(minuten(b.zeit) - minuten(zeit)))[0];
+        if (ziel) Object.assign(ziel, { schluessel: k, gegeben: g[k] }); else zeilen.push({ schluessel: k, med: m, zeit, gegeben: g[k], zusatz: true });
       }
+      for (const z of zeilen) l.push({ ...z, verpasst: !z.gegeben && jetzt !== null && z.zeit < jetzt });
     }
     return l.sort((a, b) => a.zeit.localeCompare(b.zeit) || a.med.name.localeCompare(b.med.name, 'de'));
   };
@@ -223,7 +256,7 @@
   };
 
   // ---------- Kalenderdatei ----------
-  const icsText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const icsText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
   const falten = (z) => { // hoechstens 75 Bytes je Zeile, ohne Umlaute zu zerreissen
     let aus = '', n = 0;
     for (const c of z) { const b = new TextEncoder().encode(c).length; if (n + b > 74) { aus += '\r\n '; n = 1; } aus += c; n += b; }
@@ -242,7 +275,8 @@
     };
     for (const f of faellig) {
       // Ueberfaelliges auf heute legen, sonst erinnert der Kalender nie daran
-      const tag = f.datum < heute ? heute : f.datum, titel = f.quelle === 'profil' ? f.titel : `${name}: ${f.titel}`;
+      // (nach 9 Uhr auf morgen, denn die Erinnerung kommt um 9)
+      const tag = f.datum < heute ? (L.heute(jetzt) === heute && L.jetztZeit(jetzt) >= '09:00' ? L.plusTage(heute, 1) : heute) : f.datum, titel = f.quelle === 'profil' ? f.titel : `${name}: ${f.titel}`;
       if (f.zeit && f.datum >= heute) ereignis(f.schluessel, titel, [`DTSTART:${kompakt(tag, f.zeit)}`, `DTEND:${stundeSpaeter(tag, f.zeit)}`], '-PT2H', f.ort);
       else ereignis(f.schluessel, titel, [`DTSTART;VALUE=DATE:${kompakt(tag)}`, `DTEND;VALUE=DATE:${kompakt(L.plusTage(tag, 1))}`], 'PT9H', f.ort);
     }
@@ -266,6 +300,40 @@
     const p = new URLSearchParams({ action: 'TEMPLATE', text: f.quelle === 'profil' ? f.titel : `${name}: ${f.titel}`, dates });
     if (f.ort) p.set('location', f.ort);
     return `https://calendar.google.com/calendar/render?${p}`;
+  };
+
+  // ---------- Aenderungen zusammenfuehren ----------
+  const gleichwertig = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /**
+   * Wendet eine Aenderung {wert, basis, mischen} auf den aktuellen Stand an. basis = Stand, von dem die Aenderung ausging:
+   * nur was sich dagegen geaendert hat, wird uebernommen. Listen (Verlauf, Fotos) werden je Element zusammengefuehrt.
+   * Ist der Eintrag inzwischen geloescht (basis da, stand leer), bleibt er geloescht.
+   */
+  L.anwenden = (stand, a) => {
+    if (!a.wert) return null;
+    if (a.mischen) return { ...(stand || {}), gaben: { ...(stand?.gaben || {}), ...(a.wert.gaben || {}) } };
+    if (!a.basis) return a.wert;
+    if (!stand) return null;
+    const aus = { ...stand };
+    for (const k of new Set([...Object.keys(a.basis), ...Object.keys(a.wert)])) {
+      const v = a.basis[k], n = a.wert[k];
+      if (gleichwertig(v, n)) continue;
+      if (['verlauf', 'fotos'].includes(k)) {
+        const weg = (v || []).filter((x) => !(n || []).includes(x)), l = [...new Set([...(stand[k] || []).filter((x) => !weg.includes(x)), ...(n || [])])];
+        aus[k] = k === 'verlauf' ? l.sort() : l;
+      } else if (n === undefined) delete aus[k];
+      else aus[k] = n;
+    }
+    return aus;
+  };
+  /** Wie ein Eintrag aus einer Sicherung in den vorhandenen Stand kommt. null = nichts zu tun */
+  L.einspielWert = (sammlung, vorhanden, wert) => {
+    if (sammlung === 'tage') { // vorhandene Gaben bleiben, nur fehlende kommen dazu
+      const neu = Object.fromEntries(Object.entries(wert.gaben || {}).filter(([k]) => !(k in (vorhanden?.gaben || {}))));
+      return Object.keys(neu).length ? { mischen: true, wert: { gaben: neu } } : null;
+    }
+    const w = sammlung === 'profil' ? { ...vorhanden, ...wert } : sammlung === 'pflege' && vorhanden ? { ...wert, verlauf: [...new Set([...(vorhanden.verlauf || []), ...(wert.verlauf || [])])].sort() } : wert;
+    return vorhanden && Object.keys({ ...w, ...vorhanden }).every((k) => gleichwertig(w[k], vorhanden[k])) ? null : { wert: w };
   };
 
   // ---------- Sicherung ----------

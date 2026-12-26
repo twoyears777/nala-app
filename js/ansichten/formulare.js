@@ -21,39 +21,64 @@
   const optionen = (g) => Object.entries(N.ARTEN[g]).map(([k, [t, s]]) => [k, t, s]);
 
   // ---------- Loeschen mit Rueckgaengig ----------
-  N.entfernen = async (sammlung, id, was) => {
-    const alt = S.hole(sammlung, id);
-    if (!alt) return;
-    await S.loeschen(sammlung, id);
+  /** mit: weitere Eintraege [[sammlung, id]], die zusammen verschwinden und zusammen zurueckkommen */
+  N.entfernen = async (sammlung, id, was, mit = []) => {
+    const alle = [[sammlung, id], ...mit].map(([s, i]) => { const { id: _, ...wert } = S.hole(s, i) || {}; return S.hole(s, i) && { s, id: i, wert }; }).filter(Boolean);
+    if (!alle.length) return;
+    await S.schreiben(alle.map((x) => ({ ...x, wert: null })));
     N.ton('geloescht');
-    const { id: _, ...inhalt } = alt, dateien = [alt.dateiId, ...(alt.fotos || [])].filter(Boolean);
-    setTimeout(() => U.meldung(`${was} gelöscht.`, { aktion: { text: 'Rückgängig', fn: () => S.setzen(sammlung, id, inhalt) }, ende: () => dateien.forEach((d) => S.dateiWeg(d)) }), 0);
+    const dateien = alle.flatMap((x) => [x.wert.dateiId, ...(x.wert.fotos || [])]).filter(Boolean);
+    setTimeout(() => U.meldung(`${was} gelöscht.`, { aktion: { text: 'Rückgängig', fn: () => S.schreiben(alle) }, ende: () => dateien.forEach((d) => S.dateiWeg(d)) }), 0);
   };
   const melden = (text, mehr) => { N.ton('gespeichert'); setTimeout(() => U.meldung(text, mehr), 0); };
+  const weg = (was) => new S.Fehler(`${was} wurde inzwischen auf einem anderen Gerät gelöscht.`, 'geloescht');
+
+  // ---------- Kosten eines Termins ----------
+  const kostenId = (id) => `termin-${id}`.slice(0, 120);
+  N.terminKosten = (id) => S.hole('ausgaben', kostenId(id));
+  /** Aenderung an der Ausgabe zum Termin: 0 oder leer heisst keine Kosten */
+  const kostenSetzen = (id, t, betrag) => {
+    const { id: _, ...da } = N.terminKosten(id) || {};
+    if (!betrag) return da.betrag ? [{ s: 'ausgaben', id: kostenId(id), wert: null }] : [];
+    return [{ s: 'ausgaben', id: kostenId(id), wert: { kategorie: { friseur: 'pflege', training: 'betreuung', betreuung: 'betreuung', sonstiges: 'sonstiges' }[t.art] || 'tierarzt', titel: t.titel, datum: t.erledigtAm || t.datum, ...da, betrag } }];
+  };
+  /** Was passiert mit eingetragenen Kosten? -> 'behalten' | 'weg' | null (abgebrochen) */
+  N.kostenFrage = async (id, titel) => {
+    const k = N.terminKosten(id);
+    if (!k) return 'behalten';
+    return U.wahl({ titel, text: `Zu diesem Termin sind ${L.euro(k.betrag)} bei den Ausgaben eingetragen. Was soll damit passieren?`, knoepfe: [['weg', 'Mit entfernen'], ['behalten', 'Kosten behalten', 'haupt']] });
+  };
 
   /** Einheitlicher Weg fuer neu und aendern */
   const oeffne = (typ, sammlung, was, id, vorgabe, bau) => {
-    if (!S.bereit()) { U.meldung(S.fehler || 'Einen Moment, deine Daten werden noch geladen.'); return null; }
+    if (!S.bereit()) { U.meldung('Einen Moment, deine Daten werden noch geladen.'); return null; }
+    const { __entwurf, __urspr, ...vor } = vorgabe || {};
     const alt = id ? S.hole(sammlung, id) : null;
-    if (id && !alt) { U.meldung('Diesen Eintrag gibt es nicht mehr.'); return null; }
+    if (id && !alt) { U.meldung(__entwurf ? 'Dein Entwurf gehörte zu einem Eintrag, den es nicht mehr gibt.' : 'Diesen Eintrag gibt es nicht mehr.'); return null; }
     const neueId = id || N.neueId();
-    const d = bau(alt);
-    const { __entwurf, ...vor } = vorgabe || {};
+    const d = bau(alt), grund = { ...d.standard, ...(alt || {}), ...(d.ausAlt?.(alt) || {}) };
     return U.formular({
-      typ, id, titel: alt ? `${was} bearbeiten` : d.neuTitel || `${was} eintragen`, felder: d.felder, hinweis: d.hinweis, fokus: d.fokus, knopf: d.knopf,
-      werte: { ...d.standard, ...(alt || {}), ...(d.ausAlt?.(alt) || {}), ...vor }, beruehrt: !!__entwurf,
-      speichern: async (w) => {
-        const { id: _, ...rest } = alt || {};
-        const wert = d.umwandeln ? d.umwandeln({ ...rest, ...w }, alt) : { ...rest, ...w };
-        await S.setzen(sammlung, neueId, wert);
+      typ, id, sammlung, titel: alt ? `${was} bearbeiten` : d.neuTitel || `${was} eintragen`, felder: d.felder, hinweis: d.hinweis, fokus: d.fokus, knopf: d.knopf,
+      werte: { ...grund, ...vor }, urspr: __urspr || grund, beruehrt: !!__entwurf,
+      speichern: async (w, geaendert, alsNeu) => {
+        // Beim Speichern frisch lesen und nur die geaenderten Felder einmischen: ein anderes Geraet kann inzwischen gespeichert haben
+        const frisch = alt && S.hole(sammlung, id);
+        if (alt && !frisch && !alsNeu) throw weg(`Dieser Eintrag (${was})`);
+        const { id: _, ...rest } = frisch || alt || {}, roh = alt ? { ...rest, ...geaendert } : w;
+        const wert = d.umwandeln ? d.umwandeln(roh, frisch || alt, geaendert) : roh;
+        await S.schreiben([{ s: sammlung, id: neueId, wert }, ...(d.dazu?.(neueId, wert, geaendert) || [])]);
         if (d.danach) d.danach(neueId, wert); else melden(`${was} gespeichert.`);
       },
-      loeschen: alt && (() => N.entfernen(sammlung, id, was)),
+      loeschen: alt && (async () => {
+        const k = sammlung === 'termine' ? await N.kostenFrage(id, 'Termin löschen') : 'behalten';
+        return k === null ? false : N.entfernen(sammlung, id, was, k === 'weg' ? [['ausgaben', kostenId(id)]] : []);
+      }),
     });
   };
 
   F.termin = (id, v) => oeffne('termin', 'termine', 'Termin', id, v, (alt) => ({
     neuTitel: 'Neuer Termin', fokus: 'titel', standard: { art: 'tierarzt', datum: heute() },
+    ausAlt: (a) => (a?.erledigt ? { kosten: N.terminKosten(a.id)?.betrag ?? '' } : {}),
     felder: [
       { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('termine') },
       { n: 'titel', l: 'Worum geht es?', t: 'text', pflicht: true, platz: 'z. B. Jahresuntersuchung', vorschlaege: ['Kontrolle', 'Jahresuntersuchung', 'Impfung', 'Zahnreinigung'] },
@@ -62,7 +87,9 @@
       { n: 'ort', l: 'Ort', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => ['tierarzt', 'friseur', 'betreuung', 'training'].includes(k.rolle)).slice(0, 4).map((k) => k.name) },
       { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'Fragen an die Praxis, mitnehmen …' },
       { n: 'ergebnis', l: 'Ergebnis', t: 'lang', wenn: () => !!alt?.erledigt },
+      zahl('kosten', 'Kosten', 0, 100000, '€', { geld: true, platz: '0,00', wenn: () => !!alt?.erledigt }),
     ],
+    dazu: (tid, t, g) => ('kosten' in g ? kostenSetzen(tid, t, g.kosten) : []),
     danach: (nid, w) => {
       const kommt = !w.erledigt && w.datum >= heute();
       melden(kommt ? `Termin gespeichert: ${L.relativ(w.datum, heute())}.` : 'Termin gespeichert.', kommt ? { aktion: { text: 'In den Kalender', fn: () => N.tu.kalenderEiner({ dataset: { schluessel: `termine-${nid}` } }) } } : {});
@@ -70,26 +97,30 @@
   }));
 
   F.terminFertig = (id, v) => {
-    const t = S.hole('termine', id);
-    if (!t) return U.meldung('Diesen Termin gibt es nicht mehr.');
-    const { __entwurf, ...vor } = v || {};
+    const t = S.hole('termine', id), { __entwurf, __urspr, ...vor } = v || {};
+    if (!t || (__entwurf && t.erledigt)) { U.meldung('Diesen Termin gibt es nicht mehr oder er ist schon erledigt.'); return null; }
+    const folge = t.folgeId && S.hole('termine', t.folgeId), grund = { erledigtAm: t.datum <= heute() ? t.datum : heute(), ergebnis: t.ergebnis || '', kosten: N.terminKosten(id)?.betrag ?? '' };
     return U.formular({
-      typ: 'terminFertig', id, titel: `${t.titel}: erledigt`, knopf: 'Als erledigt speichern',
-      werte: { erledigtAm: t.datum <= heute() ? t.datum : heute(), ...vor }, beruehrt: !!__entwurf,
+      typ: 'terminFertig', id, sammlung: 'termine', titel: `${t.titel}: erledigt`, knopf: 'Als erledigt speichern',
+      werte: { ...grund, ...vor }, urspr: __urspr || grund, beruehrt: !!__entwurf,
+      hinweis: folge && `Folgetermin steht schon im Kalender: ${folge.titel} am ${L.datumText(folge.datum)}.`,
       felder: [
         { n: 'erledigtAm', l: 'Erledigt am', t: 'datum', pflicht: true, pruefe: nichtZukunft },
         { n: 'ergebnis', l: 'Was kam heraus?', t: 'lang', platz: 'Befund, Empfehlung, nächste Schritte' },
-        zahl('kosten', 'Kosten', 0.01, 100000, '€', { platz: '0,00', hilfe: 'Landet automatisch bei den Ausgaben.' }),
-        { n: 'folge', l: 'Folgetermin', t: 'datum', pruefe: (x, w) => (x && w.erledigtAm && x <= w.erledigtAm ? 'Muss nach diesem Termin liegen.' : ''), schnell: [['in 2 Wochen', (w) => L.plusTage(w.erledigtAm || heute(), 14)], ['in 6 Monaten', (w) => L.plusMonate(w.erledigtAm || heute(), 6)], ['in 1 Jahr', (w) => L.plusMonate(w.erledigtAm || heute(), 12)]] },
+        zahl('kosten', 'Kosten', 0, 100000, '€', { geld: true, platz: '0,00', hilfe: 'Landet automatisch bei den Ausgaben.' }),
+        ...(folge ? [] : [{ n: 'folge', l: 'Folgetermin', t: 'datum', pruefe: (x, w) => (x && w.erledigtAm && x <= w.erledigtAm ? 'Muss nach diesem Termin liegen.' : ''), schnell: [['in 2 Wochen', (w) => L.plusTage(w.erledigtAm || heute(), 14)], ['in 6 Monaten', (w) => L.plusMonate(w.erledigtAm || heute(), 6)], ['in 1 Jahr', (w) => L.plusMonate(w.erledigtAm || heute(), 12)]] }]),
       ],
-      speichern: async (w) => {
-        const { id: _, ...rest } = t;
-        // Feste Kennungen: ein zweiter Versuch nach einem Fehler legt nichts doppelt an
-        if (w.kosten) await S.setzen('ausgaben', `termin-${id}`, { datum: w.erledigtAm, betrag: w.kosten, titel: t.titel, kategorie: { friseur: 'pflege', training: 'betreuung', betreuung: 'betreuung', sonstiges: 'sonstiges' }[t.art] || 'tierarzt' });
-        if (w.folge) await S.setzen('termine', `folge-${id}`.slice(0, 100), { art: t.art, titel: t.titel, ort: t.ort, datum: w.folge });
-        await S.setzen('termine', id, { ...rest, erledigt: true, erledigtAm: w.erledigtAm, ergebnis: w.ergebnis || t.ergebnis });
+      speichern: async (w, geaendert, alsNeu) => {
+        const { id: _, ...rest } = S.hole('termine', id) || (alsNeu ? t : {});
+        if (!rest.titel) throw weg('Dieser Termin');
+        const schonDa = rest.folgeId && S.hole('termine', rest.folgeId), folgeId = w.folge && !schonDa ? N.neueId() : rest.folgeId;
+        const neu = { ...rest, erledigt: true, erledigtAm: w.erledigtAm, ergebnis: 'ergebnis' in geaendert ? w.ergebnis : rest.ergebnis, folgeId };
+        await S.schreiben([
+          { s: 'termine', id, wert: neu }, ...kostenSetzen(id, neu, w.kosten),
+          ...(w.folge && !schonDa ? [{ s: 'termine', id: folgeId, wert: { art: rest.art, titel: rest.titel, ort: rest.ort, datum: w.folge } }] : []),
+        ]);
         N.freude();
-        setTimeout(() => U.meldung('Termin erledigt.', t.art === 'impfung' ? { aktion: { text: 'Impfung eintragen', fn: () => F.impfung(null, { datum: w.erledigtAm }) } } : {}), 0);
+        setTimeout(() => U.meldung(w.folge && schonDa ? `Termin erledigt. Den Folgetermin am ${L.datumText(schonDa.datum)} gab es schon.` : 'Termin erledigt.', rest.art === 'impfung' ? { aktion: { text: 'Impfung eintragen', fn: () => F.impfung(null, { datum: w.erledigtAm }) } } : {}), 0);
       },
     });
   };
@@ -120,30 +151,24 @@
       { n: 'pausiert', l: 'Pausiert', t: 'schalter' },
       { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. mit Futter geben' },
     ],
+    umwandeln: (w, alt) => (alt ? L.planWechsel(alt, w, heute()) : w),
   }));
 
   F.pflege = (id, v) => oeffne('pflege', 'pflege', 'Aufgabe', id, v, (alt) => ({
     neuTitel: 'Neue Pflege-Aufgabe', fokus: 'titel', standard: { gruppe: 'pflege', anzahl: 1, einheit: 'wochen', zone: '' },
-    ausAlt: (a) => (a ? { letzte: L.pflegeLetzte(a) || '' } : {}),
     felder: [
       { n: 'titel', l: 'Was ist zu tun?', t: 'text', pflicht: true, platz: 'z. B. Krallen kontrollieren' },
       { n: 'gruppe', l: 'Bereich', t: 'knoepfe', pflicht: true, optionen: [['pflege', 'Pflege', 'buerste'], ['vorsorge', 'Vorsorge', 'schild']] },
       zahl('anzahl', 'Alle', 1, 365, '', { pflicht: true, ganz: true, halb: true }),
       { n: 'einheit', l: 'Zeitraum', t: 'wahl', pflicht: true, halb: true, optionen: [['tage', 'Tage'], ['wochen', 'Wochen'], ['monate', 'Monate']] },
-      { n: 'letzte', l: 'Zuletzt gemacht', t: 'datum', hilfe: 'Leer lassen, wenn du es nicht weißt. Dann zählt die Zeit ab heute.', pruefe: nichtZukunft },
+      alt && L.pflegeLetzte(alt)
+        ? { n: 'letzte', l: 'Außerdem gemacht am', t: 'datum', hilfe: `Zuletzt am ${L.datumText(L.pflegeLetzte(alt))}. Ein Datum hier kommt zum Verlauf dazu. Entfernen kannst du einen Tag im Tagebuch.`, pruefe: nichtZukunft }
+        : { n: 'letzte', l: 'Zuletzt gemacht', t: 'datum', hilfe: 'Leer lassen, wenn du es nicht weißt. Dann zählt die Zeit ab heute.', pruefe: nichtZukunft },
       { n: 'zone', l: 'Stelle an Nala', t: 'wahl', optionen: optionen('zonen'), hilfe: 'Dort leuchtet der Punkt am 3D-Modell, wenn es fällig ist.' },
       { n: 'mittel', l: 'Mittel oder Produkt', t: 'text' },
       { n: 'notiz', l: 'Notiz', t: 'lang' },
     ],
-    umwandeln: (w) => {
-      const letzteAlt = alt && L.pflegeLetzte(alt), { letzte, ...o } = w;
-      let verlauf = alt?.verlauf || [], ab = alt?.ab || heute();
-      if ((letzte || null) !== (letzteAlt || null)) {
-        verlauf = letzte ? [...verlauf.filter((x) => x !== letzteAlt && x < letzte), letzte] : [];
-        if (!letzte) ab = heute();
-      }
-      return { ...o, verlauf, ab };
-    },
+    umwandeln: ({ letzte, ...o }, da) => ({ ...o, verlauf: [...new Set([...(da?.verlauf || []), ...(letzte ? [letzte] : [])])].sort(), ab: da?.ab || heute() }),
   }));
 
   F.gewicht = (id, v) => {
@@ -213,10 +238,11 @@
   F.ausgabe = (id, v) => oeffne('ausgabe', 'ausgaben', 'Ausgabe', id, v, () => ({
     fokus: 'betrag', standard: { kategorie: 'futter', datum: heute() },
     felder: [
-      zahl('betrag', 'Betrag', 0.01, 100000, '€', { pflicht: true, platz: '0,00' }),
+      zahl('betrag', 'Betrag', 0.01, 100000, '€', { geld: true, pflicht: true, platz: '0,00' }),
       { n: 'kategorie', l: 'Kategorie', t: 'knoepfe', pflicht: true, optionen: optionen('ausgaben') },
       { n: 'titel', l: 'Wofür', t: 'text' }, { n: 'datum', l: 'Datum', t: 'datum', pflicht: true, pruefe: nichtZukunft },
     ],
+    danach: (_, w) => { N.ausgabenJahr(w.datum.slice(0, 4)); melden('Ausgabe gespeichert.'); },
   }));
 
   F.dokument = (id, v) => oeffne('dokument', 'dokumente', 'Dokument', id, v, () => ({
@@ -230,10 +256,10 @@
   }));
 
   const profilFormular = (typ, titel, felder, vorher = () => ({})) => (id, v) => {
-    if (!S.bereit()) return U.meldung(S.fehler || 'Einen Moment, deine Daten werden noch geladen.');
-    const p = S.daten().profil, { __entwurf, ...vor } = v || {};
-    return U.formular({ typ, titel, felder: felder(), werte: { ...p, ...vorher(p), ...vor }, beruehrt: !!__entwurf,
-      speichern: async (w) => { await S.setzen('profil', 'nala', { ...S.daten().profil, ...w }); melden('Gespeichert.'); } });
+    if (!S.bereit()) return void U.meldung('Einen Moment, deine Daten werden noch geladen.');
+    const p = S.daten().profil, { __entwurf, __urspr, ...vor } = v || {}, grund = { ...p, ...vorher(p) };
+    return U.formular({ typ, sammlung: 'profil', titel, felder: felder(), werte: { ...grund, ...vor }, urspr: __urspr || grund, beruehrt: !!__entwurf,
+      speichern: async (_, geaendert) => { await S.setzen('profil', 'nala', { ...S.daten().profil, ...geaendert }); melden('Gespeichert.'); } });
   };
   F.profil = profilFormular('profil', 'Steckbrief', () => [
     { n: 'fotoId', l: 'Profilfoto', t: 'datei', bild: 'image' },
@@ -273,7 +299,7 @@
     { titel: 'Augen reinigen', gruppe: 'pflege', zone: 'augen', anzahl: 1, einheit: 'wochen', info: 'Mit einem weichen, feuchten Tuch.', an: false },
   ];
   N.tu.vorlagen = () => {
-    if (!S.bereit()) return U.meldung(S.fehler || 'Einen Moment, deine Daten werden noch geladen.');
+    if (!S.bereit()) return U.meldung('Einen Moment, deine Daten werden noch geladen.');
     const da = new Set(S.daten().pflege.map((p) => p.titel.toLowerCase()));
     const offen = N.VORLAGEN.filter((x) => !da.has(x.titel.toLowerCase()));
     if (!offen.length) return U.meldung('Alle Vorlagen sind schon im Plan.');
@@ -288,7 +314,7 @@
       if (!wahl.length) return U.meldung('Bitte mindestens eine Aufgabe ankreuzen.');
       los.disabled = true;
       try {
-        for (const { titel, gruppe, zone, anzahl, einheit } of wahl) await S.setzen('pflege', N.neueId(), { titel, gruppe, zone, anzahl, einheit, ab: heute(), verlauf: [] });
+        await S.schreiben(wahl.map(({ titel, gruppe, zone, anzahl, einheit }) => ({ s: 'pflege', id: N.neueId(), wert: { titel, gruppe, zone, anzahl, einheit, ab: heute(), verlauf: [] } })));
         b.zu(true); melden(wahl.length === 1 ? '1 Aufgabe übernommen.' : `${wahl.length} Aufgaben übernommen.`);
       } catch (e) { los.disabled = false; U.meldung(e.message, { art: 'fehler' }); }
     };

@@ -31,9 +31,9 @@
     const id = el.dataset.id;
     U.blatt({ titel: 'Medikament', klasse: 'halbhoch', inhalt: () => {
       const m = S.hole('medikamente', id), d = S.daten(), heute = L.heute(), jetzt = L.jetztZeit();
-      if (!m) return h`<p>Dieses Medikament ist gelöscht.</p>`;
+      if (!m) return null;
       const tage = Array.from({ length: 7 }, (_, i) => L.plusTage(heute, -i)).map((t) => [t, L.gaben([m], d.tage[t], t, t === heute ? jetzt : null)]).filter(([, g]) => g.length);
-      const vorbei = tage.flatMap(([, g]) => g).filter((g) => g.gegeben || g.verpasst || !tage[0][1].includes(g)), ja = vorbei.filter((g) => g.gegeben).length;
+      const vorbei = tage.flatMap(([t, g]) => g.filter((x) => x.gegeben || x.verpasst || t !== heute)), ja = vorbei.filter((g) => g.gegeben).length;
       return h`<p class="termintitel">${m.name}</p><p class="unterzeile">${[m.dosis, planText(m), m.grund].filter(Boolean).join(' · ')}</p>${m.notiz && h`<p class="umbruch">${m.notiz}</p>`}
         ${tage.length ? h`<h3>Letzte 7 Tage${vorbei.length ? `: ${ja} von ${vorbei.length} gegeben` : ''}</h3>${tage.map(([t, g]) => h`<h4>${L.relativ(t, heute).replace(/^./, (c) => c.toUpperCase())}</h4><ul class="liste">${g.map((x) => N.gabeZeile(x, t, heute))}</ul>`)}` : h`<p>In den letzten 7 Tagen war keine Gabe geplant.</p>`}
         <div class="knopfreihe"><button type="button" class="knopf" data-tu="aendern" data-typ="medikament" data-id="${id}">Bearbeiten</button></div>`;

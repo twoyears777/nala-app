@@ -36,10 +36,12 @@
     if (alt.verlauf?.includes(heute)) return U.meldung('Heute schon erledigt.');
     el.classList.add('an'); el.disabled = true;
     const neu = { ...alt, verlauf: [...(alt.verlauf || []), heute] };
-    try { await S.setzen('pflege', id, neu); } catch (e) { return U.meldung(e.message, { art: 'fehler' }); } finally { el.classList.remove('an'); el.disabled = false; }
+    try { await S.setzen('pflege', id, neu); } catch (e) { return void U.meldung(e.message, { art: 'fehler' }); } finally { el.classList.remove('an'); el.disabled = false; }
     N.freude();
-    U.meldung(`${p.titel}: erledigt. Wieder ${L.relativ(L.pflegeNaechste(neu), heute)}.`, { aktion: { text: 'Rückgängig', fn: () => S.setzen('pflege', id, alt) } });
+    U.meldung(`${p.titel}: erledigt. Wieder ${L.relativ(L.pflegeNaechste(neu), heute)}.`, { aktion: { text: 'Rückgängig', fn: () => N.pflegeTagWeg(id, heute) } });
   };
+  /** Einen Tag aus dem Verlauf nehmen, alles andere am Eintrag bleibt */
+  N.pflegeTagWeg = async (id, tag) => { const { id: _, ...p } = S.hole('pflege', id) || {}; if (p.titel) await S.setzen('pflege', id, { ...p, verlauf: (p.verlauf || []).filter((x) => x !== tag) }); };
   N.tu.gabe = async (el) => {
     const { tag, schluessel, an } = el.dataset;
     el.classList.toggle('an', !an); el.disabled = true;
@@ -89,7 +91,7 @@
     return h`${ZONENTEXT[zone] && h`<p class="unterzeile">${ZONENTEXT[zone]}</p>`}${teile}`;
   };
   N.zoneOeffnen = (zone) => {
-    if (!S.bereit()) return U.meldung(S.fehler || 'Einen Moment, deine Daten werden noch geladen.');
+    if (!S.bereit()) return U.meldung('Einen Moment, deine Daten werden noch geladen.');
     N.ton('tippen'); N.hund?.fokus?.(zone); N.merker.schreiben('punktgetippt', true);
     U.blatt({ titel: N.punktName(zone), klasse: 'halbhoch', inhalt: zonenInhalt(zone), zu: () => N.hund?.fokus?.(null) });
   };
@@ -109,6 +111,7 @@
       const s = schritte(d), zeigen = s.some((x) => !x[1]) && !N.merker.lesen('schritteWeg');
       return h`<div class="schnell" role="group" aria-label="Schnell eintragen">${SCHNELL.map(([typ, art, t, sy]) => h`<button type="button" data-tu="neu" data-typ="${typ}" ${art && h`data-art="${art}"`} data-k="s-${typ}${art}">${N.symbol(sy)}<span>${t}</span></button>`)}</div>
       <section><h2>Heute</h2>${jetztDran.length || gaben.length ? h`<ul class="liste">${jetztDran.map((f) => N.faelligZeile(f, heute))}${gaben.map((g) => N.gabeZeile(g, heute, heute))}</ul>` : h`<p class="ruhig">${N.symbol('haken')} Heute steht nichts an.</p>`}</section>
+      ${N.installHinweis()}
       ${zeigen ? h`<section><div class="kopfzeile"><h2>Erste Schritte</h2><button type="button" class="textknopf" data-tu="schritteWeg">Ausblenden</button></div><ul class="liste">${s.map(([t, fertig, sy, daten]) => fertig ? h`<li class="zeile fertig"><span class="zeilenknopf"><span class="zsym">${N.symbol('haken')}</span><span class="ztext"><b>${t}</b></span></span></li>` : U.zeile({ symbol: sy, titel: t, tu: daten ? 'neu' : 'vorlagen', daten: daten || {}, rechts: N.symbol('weiter') }))}</ul></section>` : ''}
       ${demnaechst.length ? h`<section><div class="kopfzeile"><h2>Demnächst</h2><button type="button" class="textknopf" data-tu="gehe" data-ziel="termine">Alle Termine</button></div><ul class="liste">${demnaechst.map((f) => N.faelligZeile(f, heute, { abhaken: false }))}</ul></section>` : ''}`;
     },

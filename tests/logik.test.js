@@ -46,7 +46,7 @@ test('Medikamentenplan', () => {
 });
 test('Kalenderdatei', () => {
   const f = L.faelligkeiten({ termine: [{ id: 'a', titel: 'Kontrolle; Blut, Zähne', datum: '2026-12-31', zeit: '23:30', ort: 'Straße 1' }, { id: 'b', titel: 'Alt', datum: '2026-12-01', zeit: '09:00' }] }, h);
-  const t = L.ics(f, [{ id: 'm', name: 'Herztablette', start: '2026-12-25', alleTage: 2, zeiten: ['08:00', '23:50'], ende: '2027-01-10' }], h);
+  const t = L.ics(f, [{ id: 'm', name: 'Herztablette', start: '2026-12-25', alleTage: 2, zeiten: ['08:00', '23:50'], ende: '2027-01-10' }], h, 'Nala', new Date('2026-12-26T07:00:00+01:00'));
   assert.ok(t.startsWith('BEGIN:VCALENDAR\r\n') && t.endsWith('END:VCALENDAR\r\n')); assert.ok(t.includes('DTSTART:20261231T233000') && t.includes('DTEND:20270101T003000')); assert.ok(t.includes('Kontrolle\\; Blut\\, Zähne'));
   assert.ok(t.includes('DTSTART;VALUE=DATE:20261226') && t.includes('DTEND;VALUE=DATE:20261227'), 'Ueberfaelliges auf heute');
   assert.ok(t.includes('DTSTART:20261227T080000') && t.includes('RRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20270110T235900'), 'Rhythmus bleibt im Takt'); assert.ok(t.includes('DTEND:20261228T000000'));
@@ -69,4 +69,29 @@ test('Sicherung hin und zurueck', () => {
 test('Futter und Texte', () => {
   assert.equal(L.futter(10, 350, 1.6).kcal, 630); assert.equal(L.futter(10, 350, 1.6).gramm, 180); assert.equal(L.futter(10, null, 1.6).gramm, null); assert.equal(L.futter(0, 1, 1), null);
   assert.equal(L.relativ('2026-12-27', h), 'morgen'); assert.equal(L.relativ('2026-12-28', h), 'Montag, in 2 Tagen'); assert.equal(L.intervallText(1, 'monate'), 'jeden Monat'); assert.equal(L.intervallText(3, 'tage'), 'alle 3 Tage');
+});
+test('M5 Geld: Tausenderpunkt, Komma, Cent', () => {
+  assert.equal(L.geld('1.250'), 1250); assert.equal(L.geld('1.250,50'), 1250.5); assert.equal(L.geld('12,30 €'), 12.3); assert.equal(L.geld('80,555'), 80.56); assert.equal(L.geld('1.5'), 1.5); assert.equal(L.geld('abc'), null); assert.equal(L.geld(''), null);
+});
+test('S5 Gaben ueberleben jede Aenderung am Plan', () => {
+  const g = (m, t, tag = h) => L.gaben([{ id: 'm', name: 'M', start: '2026-12-01', alleTage: 1, ...m }], { gaben: t }, tag).map((x) => [x.zeit, !!x.gegeben]);
+  assert.deepEqual(g({ zeiten: ['08:00', '18:00'] }, { m_0800: 'x' }), [['08:00', true], ['18:00', false]]);
+  assert.deepEqual(g({ zeiten: ['09:00', '18:00'] }, { m_0800: 'x' }), [['09:00', true], ['18:00', false]], 'verschobene Uhrzeit');
+  assert.deepEqual(g({ zeiten: ['09:00'], pausiert: true }, { m_0800: 'x' }), [['08:00', true]], 'pausiert'); assert.deepEqual(g({ zeiten: ['09:00'], start: '2027-01-05' }, { m_0800: 'x' }), [['08:00', true]], 'spaeterer Beginn');
+  assert.deepEqual(g({ zeiten: ['08:00'] }, { m_0800: false }), [['08:00', false]]); assert.deepEqual(g({ zeiten: ['08:00'] }, { m_0800: 'x', m_1200: 'x' }), [['08:00', true], ['12:00', true]], 'zu viel gegeben bleibt sichtbar');
+});
+test('M1 Ungesendetes ueber frischem Stand', () => {
+  const basis = { titel: 'a', notiz: 'n', verlauf: ['2026-01-01', '2026-01-02'] };
+  assert.deepEqual(L.anwenden({ ...basis, notiz: 'neu' }, { basis, wert: { ...basis, titel: 'b' } }), { ...basis, titel: 'b', notiz: 'neu' });
+  assert.deepEqual(L.anwenden({ titel: 'a', verlauf: ['2026-01-02', '2026-01-03'] }, { basis, wert: { titel: 'a', verlauf: ['2026-01-01'] } }).verlauf, ['2026-01-01', '2026-01-03']);
+  assert.equal(L.anwenden(null, { basis, wert: basis }), null, 'woanders geloescht'); assert.deepEqual(L.anwenden(null, { wert: basis }), basis); assert.equal(L.anwenden(basis, { wert: null }), null);
+  assert.deepEqual(L.anwenden({ gaben: { a: 1 } }, { mischen: true, wert: { gaben: { b: 2 } } }), { gaben: { a: 1, b: 2 } });
+});
+test('S1 Einspielen mischt', () => {
+  assert.deepEqual(L.einspielWert('profil', { name: 'Nala', chip: '1' }, { name: 'Nala', rasse: 'x' }).wert, { name: 'Nala', chip: '1', rasse: 'x' }); assert.equal(L.einspielWert('profil', { name: 'Nala', chip: '1' }, { name: 'Nala' }), null);
+  assert.deepEqual(L.einspielWert('tage', { gaben: { a: 1 } }, { gaben: { a: 9, b: 2 } }), { mischen: true, wert: { gaben: { b: 2 } } });
+});
+test('K3 und K13 Kalender: Ueberfaelliges nach 9 Uhr auf morgen, CR maskiert', () => {
+  const f = [{ typ: 'pflege', id: 'p', titel: 'Fell\rbuersten', datum: '2026-12-20', tage: -6 }], um = (z) => L.ics(f, [], h, 'Nala', new Date(`${h}T${z}:00+01:00`));
+  assert.match(um('07:00'), /20261226/); assert.match(um('10:00'), /20261227/); assert.ok(!/\r(?!\n)/.test(um('10:00')));
 });

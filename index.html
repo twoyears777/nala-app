@@ -3,12 +3,26 @@
 <head>
 <meta charset="utf-8">
 <title>Nala</title>
-<meta name="claude:search" content="Hunde-App für Nala: Termine, Impfpass, Medikamente, Pflegeplan, Gewicht, Tagebuch, Ausgaben, Dokumente und Notfallpass an einem Ort. Im Mittelpunkt steht ein drehbares 3D-Modell mit flauschigem Fell auf petrolfarbener Bühne. Punkte am Körper werden rosa, wenn etwas fällig ist. Auch: Haustierakte, digitale Gesundheitsakte, Hundetagebuch, Pet Care Tracker.">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nur eigene Dateien; Daten und Fotos allein vom Server der App. unsafe-inline gilt nur fuer Stilangaben (Balkenhoehen), nie fuer Skripte. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://ooyidrnrxhbxlfohvxrm.supabase.co; font-src 'self'; connect-src https://ooyidrnrxhbxlfohvxrm.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="format-detection" content="telephone=no">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gabarito:wght@600;700&display=swap" media="print" onload="this.media='all'">
+<meta name="description" content="Termine, Gesundheit, Pflege und Tagebuch von Nala an einem Ort.">
+<meta name="theme-color" content="#176f6d">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nala">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="symbole/symbol-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="symbole/symbol-192.png">
+<link rel="preload" href="schriften/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="schriften/figtree.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
+<!-- vor dem ersten Bild: hell oder dunkel -->
+<script src="js/darstellung.js"></script>
 </head>
 <body data-tab="nala">
 <div id="huelle">
@@ -17,7 +31,7 @@
       <h1 id="hundname">Nala</h1>
       <p id="hundalter"></p>
       <p id="hundlage" role="status">Einträge werden geladen …</p>
-      <p id="geraethinweis" hidden>Nur auf diesem Gerät gespeichert</p>
+      <p id="sicherstand" hidden><i></i><span></span></p>
     </div>
     <div id="buehnenknoepfe">
       <button type="button" class="rund" data-tu="suche" aria-label="Suchen"></button>
@@ -56,6 +70,7 @@
 <script src="js/ansichten/gesundheit.js"></script>
 <script src="js/ansichten/tagebuch.js"></script>
 <script src="js/ansichten/mehr.js"></script>
+<script src="js/ansichten/anmelden.js"></script>
 <!-- modell-daten.js und hund3d.js laedt app.js nach dem ersten Bild nach -->
 <script src="js/app.js"></script>
 </body>
