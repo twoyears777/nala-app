@@ -25,14 +25,17 @@ const pruefe = (n, ok, info) => { if (!ok) schlecht++; console.log((ok ? 'ok   '
   pruefe('Freude nach Streicheln', (await stand()).freude > 0);
   await p.evaluate(() => ['freude', 'nicken', 'blinzeln', 'unbekannt'].forEach((a) => window.hund.reagieren(a)));
   if (ordner) { await p.waitForTimeout(400); await p.screenshot({ path: path.join(ordner, 'handy-freude.png') }); }
+  // Auf den Zustand warten statt auf feste Zeiten: der Software-Renderer schafft nur wenige Bilder je Sekunde
+  const bis = async (f, ms) => { for (let t = 0; t < ms; t += 250) { if (await f()) return true; await p.waitForTimeout(250); } return f(); };
   // Fokus auf jede Zone
   for (const z of lage.map((l) => l.id)) {
-    await p.evaluate((n) => window.hund.fokus(n), z); await p.waitForTimeout(2200);
+    await p.evaluate((n) => window.hund.fokus(n), z);
+    let vor = 99; await bis(async () => { const g = (await stand()).gier, ruht = Math.abs(g - vor) < .004; vor = g; return ruht; }, 15000);
     const l = (await p.evaluate(() => window.hund.punktLage())).find((q) => q.id === z);
     pruefe('Fokus ' + z + ' zeigt die Stelle', l.sichtbar && l.x > 60 && l.x < 330 && l.y > 50 && l.y < 410, [Math.round(l.x), Math.round(l.y)]);
     if (ordner) await p.screenshot({ path: path.join(ordner, 'fokus-' + z + '.png') });
   }
-  await p.evaluate(() => window.hund.fokus(null)); await p.waitForTimeout(2200); pruefe('Fokus zurück', Math.abs(Math.sin((await stand()).gier + .32)) < .1);
+  await p.evaluate(() => window.hund.fokus(null)); pruefe('Fokus zurück', await bis(async () => Math.abs(Math.sin((await stand()).gier + .32)) < .1, 15000));
   // Pause
   await p.evaluate(() => window.hund.pause(true)); const q1 = await stand(); await p.waitForTimeout(400); const q2 = await stand();
   pruefe('Pause hält an', !q2.laeuft && q1.zeit === q2.zeit); await p.evaluate(() => window.hund.pause(false)); await p.waitForTimeout(500); pruefe('Pause endet', (await stand()).zeit > q2.zeit);
@@ -40,8 +43,8 @@ const pruefe = (n, ok, info) => { if (!ok) schlecht++; console.log((ok ? 'ok   '
   await p.setViewportSize({ width: 720, height: 500 }); await p.waitForTimeout(600);
   const g = await p.evaluate(() => { const c = document.getElementById('c'); return [c.width, c.height, c.clientWidth, c.clientHeight]; }); pruefe('Größenänderung', Math.abs(g[0] / g[1] - g[2] / g[3]) < .01, g);
   // Außerhalb des Sichtfelds
-  await p.evaluate(() => { document.getElementById('c').style.transform = 'translateY(3000px)'; }); await p.waitForTimeout(500); pruefe('Außer Sicht: angehalten', !(await stand()).laeuft);
-  await p.evaluate(() => { document.getElementById('c').style.transform = ''; }); await p.waitForTimeout(500); pruefe('Wieder in Sicht: läuft', (await stand()).laeuft);
+  await p.evaluate(() => { document.getElementById('c').style.transform = 'translateY(3000px)'; }); pruefe('Außer Sicht: angehalten', await bis(async () => !(await stand()).laeuft, 4000));
+  await p.evaluate(() => { document.getElementById('c').style.transform = ''; }); pruefe('Wieder in Sicht: läuft', await bis(async () => (await stand()).laeuft, 4000));
   // Kontextverlust
   await p.evaluate(() => { window.x = document.getElementById('c').getContext('webgl2').getExtension('WEBGL_lose_context'); window.x.loseContext(); }); await p.waitForTimeout(400);
   pruefe('Kontextverlust: angehalten', !(await stand()).laeuft);

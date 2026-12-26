@@ -52,6 +52,10 @@ void main(){
   vec3 p0=aP*uBS+uBO, p1=p0+aA*L, p2=p0+aB*L;
   float z=fract(sin(float(gl_InstanceID)*12.9898)*43758.547);
   float zz=fract(z*57.31);
+  // Geschwisterhaar daneben setzen, zur Spitze hin wieder gebuendelt
+  vec3 vs=vec3(z,zz,fract(zz*91.7))-.5;
+  float ab=mix(.006,.017,smoothstep(.03,.14,L));
+  p0+=vs*ab; p1+=vs*ab*1.1; p2+=vs*ab*.7+(p2-p1)*(zz-.5)*.28;
   // Wind und leichte Naturwelle, nur in langem Fell
   float lang=smoothstep(.05,.2,L);
   vec3 wind=vec3(sin(uZeit*1.3+p0.y*3.+p0.z*2.+z*1.5),.25*sin(uZeit*1.9+p0.x*4.),cos(uZeit*1.1+p0.x*3.+z));
@@ -63,7 +67,9 @@ void main(){
   vec3 p=u*u*p0+2.*u*t*p1+t*t*p2;
   vec3 T=2.*u*(p1-p0)+2.*t*(p2-p1);
   vec3 q=normalize(cross(T,vec3(z-.5,.7,zz-.5))+1e-5);
-  p+=q*sin(t*(6.+6.*zz)+z*6.28)*L*.030*lang*t;
+  float brust=smoothstep(1.2,.9,p0.y)*smoothstep(.0,.2,p0.z);
+  float ph=dot(p0,vec3(41.,13.,29.));   // Nachbarn schwingen gemeinsam: Straehnen statt Einzeldraht
+  p+=q*sin(t*(7.+3.*zz)+ph+z*1.4)*L*mix(.022,.050,brust)*lang*t;
   float s=p0.x<0.?-1.:1.;
   vec3 w0=bewege(p,aW.x,aW.y,ohr,s);
   vec3 w1=bewege(p+normalize(T+1e-6)*.006,aW.x,aW.y,ohr,s);
@@ -79,14 +85,15 @@ void main(){
   vec3 c0=aC0.rgb,c1=aC1.rgb;
   vec3 c=mix(c0*c0,c1*c1,smoothstep(.0,.85,t));
   vec3 S=normalize(vec3(-.55,.95,.80));
-  float li=licht*mix(mix(.80,.50,lang),mix(1.02,1.12,lang),smoothstep(0.,.75,t));
+  float li=licht*mix(mix(.84,.58,lang),mix(1.02,1.12,lang),smoothstep(0.,.75,t));
+  li=mix(li,.74,.50*smoothstep(.35,.7,dot(c,vec3(.3,.6,.1))));   // helles Fell streut Licht in den Schatten
   vec3 H=normalize(S+V);
   float th=dot(T,H+.0), sn=sqrt(max(0.,1.-th*th));
   float th2=dot(T,normalize(H+T*.12)), sn2=sqrt(max(0.,1.-th2*th2));
   float hellig=dot(c,vec3(.3,.6,.1));
-  vec3 glanz=vec3(1.,.97,.93)*pow(sn,70.)*.07+c*pow(sn2,18.)*.30;
-  vec3 tag=mix(vec3(.80,.90,1.05),vec3(1.10,1.02,.93),smoothstep(.15,.75,licht));
-  c=c*tag*(li*li*1.10+li*.50)*mix(.86,1.12,zz)+glanz*licht*licht*(.35+t*.8);
+  vec3 glanz=vec3(1.,.96,.90)*pow(sn,60.)*.022+c*pow(sn2,14.)*.26;
+  vec3 tag=mix(vec3(1.02,.97,.92),vec3(1.07,1.01,.94),smoothstep(.15,.75,licht));
+  c=c*tag*(li*li*1.10+li*.50)*mix(.88,1.10,zz)+glanz*licht*licht*(.35+t*.8);
   // zarter Lichtsaum am Umriss
   float saum=pow(1.-abs(dot(normalize(w0-vec3(0.,w0.y,w0.z*.4)+1e-4),V)),3.);
   c+=(c*.5+.012)*saum*t*.6;
@@ -144,24 +151,23 @@ void main(){
     c*=mix(.05,1.,w(.012,.075,dot(m*vec2(1.,1.35),m*vec2(1.,1.35))));
     c*=mix(.35,1.,w(.0,.09,abs(vL.x))+w(-.2,.25,vL.y));
   }else{
-    vec3 n=normalize(vL);float x=n.x*uSeite,y=n.y;   // x: + = aussen
-    // Mandelform, aussen leicht angehoben
-    float ob=mix(-.60,.62-.62*x*x+.10*x,uLid), un=-.62+.62*x*x+.10*x;
+    vec3 n=normalize(vL);float ax=n.x*uSeite;                    // + = aussen
+    float x=ax*.99+n.y*.13, y=n.y*.99-ax*.13;                    // Winkel aussen angehoben
+    // Mandelform; das Oberlid deckt den oberen Teil ab
+    float ob=mix(-.54,.60-.56*x*x,uLid), un=-.56+.55*x*x;
     float a=acos(clamp(dot(n,normalize(uBlick)),-1.,1.));
-    vec3 iris=mix(vec3(.068,.030,.014),vec3(.022,.010,.007),w(.42,.74,a));
-    iris*=.8+.35*sin(atan(n.y-uBlick.y,n.x-uBlick.x)*34.)*w(.25,.45,a);
-    iris*=mix(.75,1.7,w(.35,-.5,y));
-    c=mix(vec3(.003),iris,w(.40,.48,a));
-    c=mix(c,vec3(.010,.007,.007),w(.74,.86,a));
-    c=mix(c,vec3(.12,.10,.10),w(1.05,1.2,a)*.5);
+    vec3 iris=vec3(.034,.016,.009)*mix(.6,2.0,w(.30,-.55,y));
+    c=mix(vec3(.0025),iris,w(.36,.50,a));
+    c=mix(c,vec3(.006,.004,.004),w(.62,.80,a));
     vec3 R=reflect(-V,n);
-    c+=vec3(.50,.60,.72)*w(.25,.9,R.y)*.10;                               // Himmel
-    float f=w(.972,.985,dot(R,normalize(vec3(-.42,.62,.66))));c+=vec3(1.,.98,.95)*f*1.1;   // Lichtpunkt
-    c+=vec3(.8,.9,1.)*w(.985,.995,dot(R,normalize(vec3(.45,.25,.85))))*.22;
-    c*=mix(.28,1.,w(.0,.30,ob-y));                                        // Lidschatten
-    vec3 lid=vec3(.012,.008,.008);
-    vec3 fell=mix(vec3(.05,.03,.02),lid,w(.2,.0,y-ob));
-    float zu=w(-.02,.02,max(y-ob,un-y));c=mix(c,y>ob?mix(lid,fell,w(.10,.30,y-ob)):lid,zu);
+    c+=vec3(.42,.47,.52)*w(.35,.95,R.y)*.045;
+    float f=w(.955,.976,dot(R,normalize(vec3(-.30,.50,.80))));c+=vec3(1.,.98,.95)*f*.85;    // ein Glanzpunkt
+    c*=mix(.25,1.,w(.0,.26,ob-y));
+    vec3 lid=vec3(.0055,.004,.0038);
+    float zu=w(-.02,.03,max(y-ob,un-y));vec3 fell=vec3(.040,.024,.016);
+    c=mix(c,mix(lid,fell,w(.09,.26,max(y-ob,un-y))),zu);
+    // feuchter Lidrand unten
+    c+=vec3(.05,.045,.042)*w(.05,.0,abs(y-un-.01))*w(.75,.3,abs(x))*uLid;
   }
   c=c/(1.+max(max(c.r,c.g),c.b)*.38)*1.22;aus=vec4(sqrt(clamp(c,0.,1.)),1.);
 }`;
@@ -214,6 +220,7 @@ void main(){
     bauch: [-1.15, .06, .70, [0, .6, 0]], fell: [1.35, .20, .74, [0, .8, -.1]], pfoten: [-.15, .30, .56, [0, .25, .25]],
     schwanz: [2.2, .38, .70, [.25, .3, -.55]]
   };
+  const KINDER = 2; // gezeichnete Haare je gespeichertem Haar
   const START = { gier: -.32, nick: .10 };
 
   // ---------------------------------------------------------------- Daten
@@ -227,6 +234,8 @@ void main(){
     if (daten) return daten;
     const m = N.modell;
     if (!m || !m.haarDaten) return null;
+    const alt = [0, 1.43, .30];
+    for (const z of new Set(TREFFER.concat(Object.values(ZONEN)))) if (z.k) { z.p = plus(m.kopf, mal(sub(z.p, alt), m.ks)); z.r *= m.ks; }
     daten = { m, haare: entpacke(m.haarDaten), punkte: entpacke(m.punktDaten), index: entpacke(m.indexDaten) };
     m.haarDaten = m.punktDaten = m.indexDaten = null; // Textfassung freigeben
     return daten;
@@ -262,21 +271,21 @@ void main(){
     const puffer = (ziel, inhalt) => { const b = gl.createBuffer(); gl.bindBuffer(ziel, b); gl.bufferData(ziel, inhalt, gl.STATIC_DRAW); return b; };
     const attr = (ort, n, typ, norm, schritt, ab, teiler) => {
       gl.enableVertexAttribArray(ort); gl.vertexAttribPointer(ort, n, typ, norm, schritt, ab);
-      if (teiler) gl.vertexAttribDivisor(ort, 1);
+      if (teiler) gl.vertexAttribDivisor(ort, teiler);
     };
     const haar = programm(HAAR_VS, HAAR_FS), haut = programm(HAUT_VS, HAAR_FS);
     const rund = programm(KUGEL_VS, KUGEL_FS), boden = programm(SCHATTEN_VS, SCHATTEN_FS);
 
-    // Ein Haar: 5 Stufen, Spitze läuft zusammen (Dreiecksstreifen)
-    const st = []; for (let i = 0; i < 5; i++) { const t = i / 5; st.push(t, -1, t, 1); } st.push(1, 0);
+    // Ein Haar: 4 Stufen, Spitze läuft zusammen (Dreiecksstreifen)
+    const st = []; for (let i = 0; i < 4; i++) { const t = i / 4; st.push(t, -1, t, 1); } st.push(1, 0);
     const vaoHaar = gl.createVertexArray(); gl.bindVertexArray(vaoHaar);
     puffer(gl.ARRAY_BUFFER, new Float32Array(st)); attr(0, 2, gl.FLOAT, false, 8, 0);
     puffer(gl.ARRAY_BUFFER, d.haare);
-    attr(1, 3, gl.UNSIGNED_SHORT, true, 24, 0, 1); attr(2, 2, gl.UNSIGNED_BYTE, true, 24, 6, 1);
+    attr(1, 3, gl.UNSIGNED_SHORT, true, 24, 0, KINDER); attr(2, 2, gl.UNSIGNED_BYTE, true, 24, 6, KINDER);
     // Richtung hat Vorzeichen, Länge und Ohr-Gewicht nicht: getrennt einlesen
-      attr(3, 3, gl.BYTE, true, 24, 8, 1); attr(7, 1, gl.UNSIGNED_BYTE, true, 24, 11, 1);
-      attr(4, 3, gl.BYTE, true, 24, 12, 1); attr(8, 1, gl.UNSIGNED_BYTE, true, 24, 15, 1);
-      attr(5, 4, gl.UNSIGNED_BYTE, true, 24, 16, 1); attr(6, 4, gl.UNSIGNED_BYTE, true, 24, 20, 1);
+      attr(3, 3, gl.BYTE, true, 24, 8, KINDER); attr(7, 1, gl.UNSIGNED_BYTE, true, 24, 11, KINDER);
+      attr(4, 3, gl.BYTE, true, 24, 12, KINDER); attr(8, 1, gl.UNSIGNED_BYTE, true, 24, 15, KINDER);
+      attr(5, 4, gl.UNSIGNED_BYTE, true, 24, 16, KINDER); attr(6, 4, gl.UNSIGNED_BYTE, true, 24, 20, KINDER);
 
       const vaoHaut = gl.createVertexArray(); gl.bindVertexArray(vaoHaut);
       puffer(gl.ARRAY_BUFFER, d.punkte);
@@ -313,19 +322,19 @@ void main(){
 
         gl.useProgram(rund.pr); gemeinsam(rund, z); gl.bindVertexArray(vaoRund);
         const a = m.auge, h = m.kopf, u = rund.u;
-        gl.uniform1f(u.uArt, 0); gl.uniform3fv(u.uMass, [.0395, .0395, .0395]); gl.uniform1f(u.uLid, z.lid);
+        gl.uniform1f(u.uArt, 0); gl.uniform3fv(u.uMass, [m.ar, m.ar, m.ar]); gl.uniform1f(u.uLid, z.lid);
         for (const s of [-1, 1]) {
           gl.uniform1f(u.uSeite, s); gl.uniform3fv(u.uMitte, [h[0] + a[0] * s, h[1] + a[1], h[2] + a[2]]);
-          gl.uniform3fv(u.uBlick, einheit([z.blick[0] + s * .10, z.blick[1], 1]));
+          gl.uniform3fv(u.uBlick, einheit([z.blick[0] + s * .16, z.blick[1], 1]));
           gl.drawElements(gl.TRIANGLES, k.ix.length, gl.UNSIGNED_SHORT, 0);
         }
-        gl.uniform1f(u.uArt, 1); gl.uniform1f(u.uSeite, 1); gl.uniform3fv(u.uMitte, m.nase); gl.uniform3fv(u.uMass, [.052, .042, .048]);
+        gl.uniform1f(u.uArt, 1); gl.uniform1f(u.uSeite, 1); gl.uniform3fv(u.uMitte, m.nase); gl.uniform3fv(u.uMass, m.nmass);
         gl.drawElements(gl.TRIANGLES, k.ix.length, gl.UNSIGNED_SHORT, 0);
 
         gl.useProgram(haar.pr); gemeinsam(haar, z);
         gl.uniform1f(haar.u.uBreite, z.breite); gl.uniform1f(haar.u.uMinBreite, z.pixel * .55);
         gl.uniform4fv(haar.u.uHand, z.hand); gl.uniform3fv(haar.u.uHandR, z.handR);
-        gl.bindVertexArray(vaoHaar); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 11, z.anzahl);
+        gl.bindVertexArray(vaoHaar); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 9, z.anzahl * KINDER);
         gl.bindVertexArray(null);
       };
   }
@@ -352,7 +361,7 @@ void main(){
     let lebt = true, pausiert = false, imBild = true, verloren = false, raf = 0, bereit = false, neu = true;
     let breitePx = 0, hoehePx = 0, letzte = 0, zeit = 0, letzteMalzeit = 0;
     // Güte: Anteil der Haare und Auflösung
-    let guete = 1, dprMax = 2; const messung = []; let messAb = 0;
+    let guete = 1, dprMax = 2; const messung = []; let messAb = 0, lahm = 0;
     // Kamera
     let gier = START.gier, nick = START.nick, zielGier = gier, zielNick = nick, schwung = 0;
     let nah = 1, blickpunkt = [0, .98, -.02], zielFokus = null;
@@ -470,10 +479,10 @@ void main(){
 
     // Haarzahl und Auflösung an die gemessene Bildzeit anpassen
     function messe(ms) {
-      if (ms > 250 || zeit < messAb) return;
-      messung.push(ms);
-      if (messung.length < 40) return;
-      messung.sort((a, b) => a - b); const mitte = messung[20]; messung.length = 0;
+      if (zeit < messAb) return;
+      // Ein einzelner Aussetzer zählt nicht, vier sehr langsame Bilder hintereinander schon
+      if (ms > 250) { if (++lahm < 4) return; } else { lahm = 0; messung.push(ms); if (messung.length < 40) return; }
+      messung.sort((a, b) => a - b); const mitte = lahm ? 250 : messung[20]; messung.length = 0; lahm = 0;
       // Erst über 36 ms eingreifen: der Stromsparmodus drosselt das iPhone von sich aus auf etwa 33 ms
       if (mitte > 36) {
         if (dprMax > 1.5) dprMax = 1.5; else if (guete > .45) guete = Math.max(.45, guete * .75); else if (dprMax > 1) dprMax = 1; else return;

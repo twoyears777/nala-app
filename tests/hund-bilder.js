@@ -1,6 +1,6 @@
 // Rendert feste Ansichten: node tests/hund-bilder.js <Zielordner> [Name,Name]
 const { chromium } = require('playwright'), path = require('path');
-const A = { vorne: [0, .08], foto: [0, .62, .62, [0, 1.2, .2]], links: [-1.57, .1], rechts: [1.57, .1], hinten: [3.0, .15], gesicht: [0, .15, .40, [0, 1.42, .3]], start: [-.32, .1], schraeg: [.7, .15, .55, [0, 1.35, .2]] };
+const A = { vorne: [0, .08], foto: [0, .62, .62, [0, 1.2, .2]], links: [-1.57, .1], rechts: [1.57, .1], hinten: [3.0, .15], seite: [-1.3, .16, .56, [0, 1.2, .15]], liegend: [.62, .25, .5, [0, 1.25, .15]], mais: [-.2, .45, .9], gesicht: [0, .15, .40, [0, 1.42, .3]], start: [-.32, .1], schraeg: [.7, .15, .55, [0, 1.35, .2]] };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const p = await b.newPage({ viewport: { width: 700, height: 800 }, reducedMotion: 'reduce' });
