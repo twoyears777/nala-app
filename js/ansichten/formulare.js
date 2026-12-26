@@ -18,7 +18,9 @@
     staerke: { 1: 'leicht', 2: 'mittel', 3: 'stark' },
   };
   N.art = (gruppe, wert) => N.ARTEN[gruppe][wert] || N.ARTEN[gruppe].sonstiges || ['', 'pfote'];
-  const optionen = (g) => Object.entries(N.ARTEN[g]).map(([k, [t, s]]) => [k, t, s]);
+  // Hundefriseur und Gassi braucht Nala nicht: nicht mehr waehlbar, aeltere Eintraege bleiben lesbar und aenderbar
+  const ENTFALLEN = ['friseur', 'gassi'];
+  const optionen = (g, jetzt) => Object.entries(N.ARTEN[g]).filter(([k]) => !ENTFALLEN.includes(k) || k === jetzt).map(([k, [t, s]]) => [k, t, s]);
 
   // ---------- Loeschen mit Rueckgaengig ----------
   /** mit: weitere Eintraege [[sammlung, id]], die zusammen verschwinden und zusammen zurueckkommen */
@@ -80,11 +82,11 @@
     neuTitel: 'Neuer Termin', fokus: 'titel', standard: { art: 'tierarzt', datum: heute() },
     ausAlt: (a) => (a?.erledigt ? { kosten: N.terminKosten(a.id)?.betrag ?? '' } : {}),
     felder: [
-      { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('termine') },
+      { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('termine', alt?.art) },
       { n: 'titel', l: 'Worum geht es?', t: 'text', pflicht: true, platz: 'z. B. Jahresuntersuchung', vorschlaege: ['Kontrolle', 'Jahresuntersuchung', 'Impfung', 'Zahnreinigung'] },
       { n: 'datum', l: 'Datum', t: 'datum', pflicht: true, halb: true },
       { n: 'zeit', l: 'Uhrzeit', t: 'zeit', halb: true },
-      { n: 'ort', l: 'Ort', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => ['tierarzt', 'friseur', 'betreuung', 'training'].includes(k.rolle)).slice(0, 4).map((k) => k.name) },
+      { n: 'ort', l: 'Ort', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => ['tierarzt', 'betreuung', 'training'].includes(k.rolle)).slice(0, 4).map((k) => k.name) },
       { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'Fragen an die Praxis, mitnehmen …' },
       { n: 'ergebnis', l: 'Ergebnis', t: 'lang', wenn: () => !!alt?.erledigt },
       zahl('kosten', 'Kosten', 0, 100000, '€', { geld: true, platz: '0,00', wenn: () => !!alt?.erledigt }),
@@ -189,16 +191,15 @@
   };
 
   F.tagebuch = (id, v) => {
-    const letzteRunde = S.daten().tagebuch.filter((t) => t.art === 'gassi' && t.minuten).sort((a, b) => (a.erstellt || 0) - (b.erstellt || 0)).at(-1);
-    const ist = (...a) => (w) => a.includes(w.art), wieLetzte = v?.art === 'gassi' && letzteRunde && !id && !v.__entwurf;
-    return oeffne('tagebuch', 'tagebuch', 'Eintrag', id, v, () => ({
+    const ist = (...a) => (w) => a.includes(w.art);
+    return oeffne('tagebuch', 'tagebuch', 'Eintrag', id, v, (alt) => ({
       neuTitel: 'Tagebucheintrag',
-      standard: { art: 'notiz', datum: heute(), zeit: '', staerke: 1, ...(wieLetzte ? { minuten: letzteRunde.minuten, km: letzteRunde.km } : {}) },
+      standard: { art: 'notiz', datum: heute(), zeit: '', staerke: 1 },
       felder: [
-        { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('tagebuch') },
+        { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('tagebuch', alt?.art) },
         { n: 'titel', l: 'Was ist dir aufgefallen?', t: 'text', pflicht: true, wenn: ist('symptom'), vorschlaege: ['Durchfall', 'Erbrechen', 'Juckreiz', 'Lahmheit', 'Husten', 'Appetitlos', 'Müde'] },
         { n: 'staerke', l: 'Wie stark?', t: 'knoepfe', wenn: ist('symptom'), optionen: [[1, 'Leicht'], [2, 'Mittel'], [3, 'Stark']] },
-        zahl('minuten', 'Dauer', 0, 1440, 'Min.', { halb: true, wenn: ist('gassi', 'training'), hilfe: wieLetzte ? 'Wie bei der letzten Runde.' : '' }),
+        zahl('minuten', 'Dauer', 0, 1440, 'Min.', { halb: true, wenn: ist('gassi', 'training') }),
         zahl('km', 'Strecke', 0, 200, 'km', { halb: true, wenn: ist('gassi') }),
         { n: 'text', l: 'Notiz', t: 'lang' },
         { n: 'datum', l: 'Datum', t: 'datum', pflicht: true, halb: true, pruefe: nichtZukunft }, { n: 'zeit', l: 'Uhrzeit', t: 'zeit', halb: true, hilfe: id ? '' : 'Leer: jetzt.' },
@@ -226,10 +227,10 @@
     ],
   }));
 
-  F.kontakt = (id, v) => oeffne('kontakt', 'kontakte', 'Kontakt', id, v, () => ({
+  F.kontakt = (id, v) => oeffne('kontakt', 'kontakte', 'Kontakt', id, v, (alt) => ({
     neuTitel: 'Neuer Kontakt', fokus: 'name', standard: { rolle: 'tierarzt' },
     felder: [
-      { n: 'rolle', l: 'Wer ist das?', t: 'knoepfe', pflicht: true, optionen: optionen('kontakte') },
+      { n: 'rolle', l: 'Wer ist das?', t: 'knoepfe', pflicht: true, optionen: optionen('kontakte', alt?.rolle) },
       { n: 'name', l: 'Name', t: 'text', pflicht: true }, { n: 'telefon', l: 'Telefon', t: 'tel' },
       { n: 'adresse', l: 'Adresse', t: 'text' }, { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. Sprechzeiten' },
     ],

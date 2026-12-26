@@ -2,7 +2,7 @@
 (() => {
   const N = (window.Nala = window.Nala || {});
   const { h } = N, L = N.logik, S = N.speicher, U = N.ui;
-  const TEILE = [['impfungen', 'Impfungen'], ['medikamente', 'Medikamente'], ['pflege', 'Vorsorge & Pflege'], ['gewicht', 'Gewicht'], ['befunde', 'Befunde']];
+  const TEILE = [['pflege', 'Vorsorge & Pflege'], ['impfungen', 'Impfungen'], ['medikamente', 'Medikamente'], ['gewicht', 'Gewicht'], ['befunde', 'Befunde']];
   const plus = (typ, text) => h`<button type="button" class="knopf" data-tu="neu" data-typ="${typ}">${N.symbol('plus')} ${text}</button>`;
   const abschnitt = (titel, knopf, inhalt) => h`<section><div class="kopfzeile"><h2>${titel}</h2>${knopf}</div>${inhalt}</section>`;
   const marke = (art, text) => h`<span class="marke ${art}">${text}</span>`;
@@ -99,7 +99,7 @@
   N.ansichten.gesundheit = {
     titel: 'Gesundheit', teile: TEILE.map((t) => t[0]),
     zeichnen(teil) {
-      const { d, heute, faellig } = N.lage(), t = teil || 'impfungen';
+      const { d, heute, faellig } = N.lage(), t = teil || 'pflege';
       return h`<nav class="reiter scroll" aria-label="Bereiche">${TEILE.map(([id, n]) => h`<a href="#gesundheit-${id}" data-k="r-${id}" ${id === t ? h`aria-current="true"` : ''}>${n}</a>`)}</nav>${{ impfungen, medikamente, pflege, gewicht, befunde }[t](d, heute, faellig)}`;
     },
     danach() {

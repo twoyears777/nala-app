@@ -58,7 +58,7 @@
   N.punktName = (punkt) => N.punktZonen(punkt).map((z) => N.art('zonen', z)[0]).join(' & ');
   const ZONENTEXT = {
     nacken: 'Impfungen sowie Zecken- und Flohschutz',
-    brust: 'Medikamente, Befunde und Untersuchungen', bauch: 'Gewicht, Futter und Entwurmung', pfoten: 'Pfoten, Krallen und Spaziergänge',
+    brust: 'Medikamente, Befunde und Untersuchungen', bauch: 'Gewicht, Futter und Entwurmung', pfoten: 'Pfoten und Krallen',
   };
   const neuKnopf = (typ, text, mehr = '') => h`<button type="button" class="knopf" data-tu="neu" data-typ="${typ}" ${mehr}>${N.symbol('plus')} ${text}</button>`;
   const zonenInhalt = (zone) => () => {
@@ -86,7 +86,7 @@
     }
     if (!eigen) {
       if (!hier.length) teile.push(h`<p>Hier ist noch keine Aufgabe eingeplant.</p>`);
-      teile.push(h`<div class="knopfreihe">${neuKnopf('pflege', 'Aufgabe', h`data-zone="${zone}"`)}${zone === 'pfoten' ? neuKnopf('tagebuch', 'Gassirunde', h`data-art="gassi"`) : ''}${!d.pflege.length ? h`<button type="button" class="knopf" data-tu="vorlagen">Vorlagen ansehen</button>` : ''}</div>`);
+      teile.push(h`<div class="knopfreihe">${neuKnopf('pflege', 'Aufgabe', h`data-zone="${zone}"`)}${!d.pflege.length ? h`<button type="button" class="knopf" data-tu="vorlagen">Vorlagen ansehen</button>` : ''}</div>`);
     }
     return h`${ZONENTEXT[zone] && h`<p class="unterzeile">${ZONENTEXT[zone]}</p>`}${teile}`;
   };
@@ -102,14 +102,14 @@
     ['Geburtstag eintragen', !!d.profil.geburtstag, 'kuchen', { typ: 'profil' }], ['Tierarztpraxis hinterlegen', d.kontakte.some((k) => k.rolle === 'tierarzt'), 'telefon', { typ: 'kontakt' }],
     ['Impfungen aus dem Impfpass übertragen', d.impfungen.length > 0, 'spritze', { typ: 'impfung' }], ['Pflegeplan zusammenstellen', d.pflege.length > 0, 'buerste', null], ['Erstes Gewicht eintragen', d.gewicht.length > 0, 'waage', { typ: 'gewicht' }],
   ];
-  const SCHNELL = [['tagebuch', 'gassi', 'Gassi', 'gassi'], ['gewicht', '', 'Gewicht', 'waage'], ['tagebuch', 'symptom', 'Symptom', 'puls'], ['termin', '', 'Termin', 'kalender'], ['tagebuch', 'notiz', 'Notiz', 'notiz'], ['ausgabe', '', 'Ausgabe', 'euro']];
+  const SCHNELL = [['', 'gesundheit-pflege', 'Pflege', 'buerste'], ['termin', 'tierarzt', 'Tierarzt', 'herz'], ['medikament', '', 'Medizin', 'tablette'], ['tagebuch', 'symptom', 'Symptom', 'puls'], ['gewicht', '', 'Gewicht', 'waage'], ['tagebuch', 'notiz', 'Notiz', 'notiz']];
   N.ansichten.nala = {
     titel: 'Nala',
     zeichnen() {
       const { d, heute, faellig, gaben, jetztDran } = N.lage();
       const demnaechst = faellig.filter((f) => f.tage > 0 && f.tage <= 45).slice(0, 4);
       const s = schritte(d), zeigen = s.some((x) => !x[1]) && !N.merker.lesen('schritteWeg');
-      return h`<div class="schnell" role="group" aria-label="Schnell eintragen">${SCHNELL.map(([typ, art, t, sy]) => h`<button type="button" data-tu="neu" data-typ="${typ}" ${art && h`data-art="${art}"`} data-k="s-${typ}${art}">${N.symbol(sy)}<span>${t}</span></button>`)}</div>
+      return h`<div class="schnell" role="group" aria-label="Schnell eintragen">${SCHNELL.map(([typ, art, t, sy]) => h`<button type="button" ${typ ? h`data-tu="neu" data-typ="${typ}" ${art && h`data-art="${art}"`}` : h`data-tu="gehe" data-ziel="${art}"`} data-k="s-${typ}${art}">${N.symbol(sy)}<span>${t}</span></button>`)}</div>
       <section><h2>Heute</h2>${jetztDran.length || gaben.length ? h`<ul class="liste">${jetztDran.map((f) => N.faelligZeile(f, heute))}${gaben.map((g) => N.gabeZeile(g, heute, heute))}</ul>` : h`<p class="ruhig">${N.symbol('haken')} Heute steht nichts an.</p>`}</section>
       ${N.installHinweis()}
       ${zeigen ? h`<section><div class="kopfzeile"><h2>Erste Schritte</h2><button type="button" class="textknopf" data-tu="schritteWeg">Ausblenden</button></div><ul class="liste">${s.map(([t, fertig, sy, daten]) => fertig ? h`<li class="zeile fertig"><span class="zeilenknopf"><span class="zsym">${N.symbol('haken')}</span><span class="ztext"><b>${t}</b></span></span></li>` : U.zeile({ symbol: sy, titel: t, tu: daten ? 'neu' : 'vorlagen', daten: daten || {}, rechts: N.symbol('weiter') }))}</ul></section>` : ''}

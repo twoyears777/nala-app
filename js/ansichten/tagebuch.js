@@ -2,13 +2,13 @@
 (() => {
   const N = (window.Nala = window.Nala || {});
   const { h } = N, L = N.logik, S = N.speicher, U = N.ui;
-  const FILTER = [['alles', 'Alles'], ['gassi', 'Gassi'], ['symptom', 'Symptome'], ['notizen', 'Notizen'], ['gesundheit', 'Gesundheit'], ['pflege', 'Pflege']];
+  const FILTER = [['alles', 'Alles'], ['pflege', 'Pflege'], ['gesundheit', 'Gesundheit'], ['symptom', 'Symptome'], ['notizen', 'Notizen']];
   let filter = 'alles', anzahl = 40;
 
   const eintragZeile = (t) => {
     const [name, symbol] = N.art('tagebuch', t.art);
     const titel = t.art === 'symptom' ? `${t.titel || name}${t.staerke ? `, ${N.ARTEN.staerke[t.staerke]}` : ''}` : [name, t.minuten ? `${L.zahlText(t.minuten, 0)} Min.` : '', t.km ? `${L.zahlText(t.km, 2)} km` : ''].filter(Boolean).join(', ');
-    return { datum: t.datum, zeit: t.zeit || '', gruppe: ['gassi', 'symptom'].includes(t.art) ? t.art : 'notizen', symbol, titel, unter: t.text, tu: 'aendern', daten: { typ: 'tagebuch', id: t.id }, fotos: t.fotos };
+    return { datum: t.datum, zeit: t.zeit || '', gruppe: t.art === 'symptom' ? 'symptom' : 'notizen', symbol, titel, unter: t.text, tu: 'aendern', daten: { typ: 'tagebuch', id: t.id }, fotos: t.fotos };
   };
   /** Zeitleiste aus allen Sammlungen, ohne etwas doppelt zu speichern */
   N.zeitleiste = (d) => [
@@ -24,12 +24,10 @@
     kopf: () => h`<button type="button" class="knopf haupt" data-tu="neu" data-typ="tagebuch">${N.symbol('plus')} Eintrag</button>`,
     zeichnen() {
       const d = S.daten(), heute = L.heute(), alle = N.zeitleiste(d);
-      if (!alle.length) return U.leer({ symbol: 'buch', titel: 'Nalas Tagebuch ist noch leer', text: 'Halte Gassirunden, Auffälligkeiten und schöne Momente fest. Bei Beschwerden hilft der Verlauf auch der Tierarztpraxis.', tu: 'neu', daten: { typ: 'tagebuch' }, knopf: 'Ersten Eintrag schreiben' });
+      if (!alle.length) return U.leer({ symbol: 'buch', titel: 'Nalas Tagebuch ist noch leer', text: 'Halte Auffälligkeiten und schöne Momente fest. Bei Beschwerden hilft der Verlauf auch der Tierarztpraxis.', tu: 'neu', daten: { typ: 'tagebuch' }, knopf: 'Ersten Eintrag schreiben' });
       const l = alle.filter((e) => filter === 'alles' || e.gruppe === filter), sicht = l.slice(0, anzahl), tage = [];
       for (const e of sicht) { if (tage.at(-1)?.[0] !== e.datum) tage.push([e.datum, []]); tage.at(-1)[1].push(e); }
-      const ab = L.plusTage(heute, -6), woche = d.tagebuch.filter((t) => t.art === 'gassi' && t.datum >= ab && t.datum <= heute), min = woche.reduce((s, t) => s + (t.minuten || 0), 0), km = woche.reduce((s, t) => s + (t.km || 0), 0);
-      return h`${woche.length ? h`<p class="grosszahl"><b>${woche.length} ${woche.length === 1 ? 'Runde' : 'Runden'}</b><span>in den letzten 7 Tagen${min ? `, ${min >= 60 ? `${Math.floor(min / 60)} Std. ${Math.round(min % 60)} Min.` : `${Math.round(min)} Min.`}` : ''}${km ? `, ${L.zahlText(km, 1)} km` : ''}</span></p>` : ''}
-        <div class="reiter scroll" role="group" aria-label="Filter">${FILTER.map(([id, n]) => h`<button type="button" data-tu="tbfilter" data-filter="${id}" data-k="f-${id}" aria-pressed="${id === filter}">${n}</button>`)}</div>
+      return h`<div class="reiter scroll" role="group" aria-label="Filter">${FILTER.map(([id, n]) => h`<button type="button" data-tu="tbfilter" data-filter="${id}" data-k="f-${id}" aria-pressed="${id === filter}">${n}</button>`)}</div>
         ${tage.length ? tage.map(([t, es]) => h`<section class="tag"><h2>${L.tageBis(t, heute) < 7 ? L.relativ(t, heute).replace(/^./, (c) => c.toUpperCase()) : L.datumText(t)}</h2><ul class="liste">${es.map((e) => h`${U.zeile({ ...e, unter: [e.zeit && `${e.zeit} Uhr`, e.unter].filter(Boolean).join(', ') })}${e.fotos?.length ? h`<li class="fotos scroll">${e.fotos.map((f, i) => h`<button type="button" data-tu="bild" data-id="${f}" aria-label="Foto ${i + 1} groß ansehen">${N.bild(f)}</button>`)}</li>` : ''}`)}</ul></section>`) : h`<p class="ruhig">Dazu gibt es noch keinen Eintrag.</p>`}
         ${l.length > anzahl ? h`<button type="button" class="knopf breit" data-tu="tbmehr">Ältere anzeigen</button>` : ''}`;
     },

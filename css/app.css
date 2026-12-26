@@ -175,3 +175,4 @@ input::placeholder,textarea::placeholder{color:var(--leise);opacity:.75}input[ty
 @media(max-width:420px){.daten div{grid-template-columns:1fr;gap:0}.schnell button{font-size:13px}.schnell{grid-template-columns:repeat(3,minmax(0,1fr))}.schnell button{grid-template-columns:auto 1fr;justify-items:start;align-items:center;min-height:52px;gap:8px;font-size:14px}.schnell .sym{width:44px;height:44px;padding:11px}}
 @media(max-height:560px) and (max-width:899px){#buehne{min-height:300px;height:88svh}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}
+@media(max-width:380px){.schnell button{gap:6px;font-size:13px}.schnell .sym{width:40px;height:40px;padding:10px}}

@@ -52,7 +52,7 @@ test('Fotos: hochladen, anzeigen, aufraeumen, abgelaufene Adressen', async () =>
   const s = await H.geraet(br, web);
   await form(s, 'dokument', null, { titel: 'Foto' }); await s.setInputFiles('#f-dokument-dateiId', bild('a.png')); await s.waitForSelector('.anhang img'); await speichern(s);
   const d = (await daten(s, 'dokumente'))[0]; assert.match(d.dateiId, /^[0-9a-f]{32}$/); assert.equal(d.typ, 'image/jpeg');
-  await form(s, 'tagebuch', null, { art: 'gassi' }); await s.setInputFiles('#f-tagebuch-fotos', [1, 2].map((i) => bild(i + '.png'))); await s.waitForFunction(() => document.querySelectorAll('.anhang img').length === 2); await speichern(s);
+  await form(s, 'tagebuch', null, { art: 'notiz' }); await s.setInputFiles('#f-tagebuch-fotos', [1, 2].map((i) => bild(i + '.png'))); await s.waitForFunction(() => document.querySelectorAll('.anhang img').length === 2); await speichern(s);
   const verworfen = s.N.dateien.size; await form(s, 'dokument'); await s.setInputFiles('#f-dokument-dateiId', bild('a.png')); await s.waitForSelector('.anhang img'); await s.click('[data-blatt-zu]'); await gemeldet(s, /Nicht gespeichert/);
   await s.evaluate(() => Nala.ui.meldungZu()); await s.waitForTimeout(400); assert.equal(s.N.dateien.size, verworfen); assert.equal(s.N.geloescht.length, 1);
   await s.evaluate(() => { location.hash = 'mehr-dokumente'; }); await s.waitForSelector('.galerie img');
