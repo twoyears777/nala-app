@@ -46,7 +46,7 @@
     if (n < -1 && n >= -28) return `vor ${-n} Tagen`;
     return (n < 0 ? 'seit ' : '') + L.datumText(s);
   };
-  L.ueberfaelligText = (tage) => (tage === -1 ? 'seit gestern fällig' : `seit ${-tage} Tagen fällig`);
+  L.ueberfaelligText = (tage, datum) => (tage === -1 ? 'seit gestern fällig' : tage >= -28 ? `seit ${-tage} Tagen fällig` : `fällig seit ${L.datumText(datum)}`);
   L.intervallText = (n, einheit) => {
     const [ein, mehr] = { tage: ['Tag', 'Tage'], wochen: ['Woche', 'Wochen'], monate: ['Monat', 'Monate'] }[einheit] || ['Tag', 'Tage'];
     return n === 1 ? { Tag: 'jeden Tag', Woche: 'jede Woche', Monat: 'jeden Monat' }[ein] : `alle ${n} ${mehr}`;

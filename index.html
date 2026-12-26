@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Nala</title>
+<meta name="claude:search" content="Hunde-App für Nala: Termine, Impfpass, Medikamente, Pflegeplan, Gewicht, Tagebuch, Ausgaben, Dokumente und Notfallpass an einem Ort. Im Mittelpunkt steht ein drehbares 3D-Modell mit flauschigem Fell auf petrolfarbener Bühne. Punkte am Körper werden rosa, wenn etwas fällig ist. Auch: Haustierakte, digitale Gesundheitsakte, Hundetagebuch, Pet Care Tracker.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="format-detection" content="telephone=no">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Gabarito:wght@600;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body data-tab="nala">
+<div id="huelle">
+  <header id="buehne" class="wartet">
+    <div id="hundkopf">
+      <h1 id="hundname">Nala</h1>
+      <p id="hundalter"></p>
+      <p id="hundlage" role="status">Einträge werden geladen …</p>
+      <p id="geraethinweis" hidden>Nur auf diesem Gerät gespeichert</p>
+    </div>
+    <div id="buehnenknoepfe">
+      <button type="button" class="rund" data-tu="suche" aria-label="Suchen"></button>
+      <button type="button" class="rund" data-tu="gehe" data-ziel="mehr-notfall" aria-label="Notfallpass öffnen"></button>
+    </div>
+    <svg id="ersatzhund" viewBox="0 0 300 330" aria-hidden="true">
+      <path fill="#2f2624" d="M203 210c44 12 62 46 52 82-6 20-28 26-40 14 12-22 4-44-22-56z"/><path fill="#f7efe6" d="M255 292c-6 20-28 26-40 14 5-9 7-17 5-26 10 9 22 13 35 12z"/>
+      <path fill="#7d4f2d" d="M92 210c-24 34-30 74-22 96h160c8-22 2-62-22-96z"/>
+      <path fill="#f7efe6" d="M150 118c-46 0-70 40-66 88 3 40 22 62 30 104h72c8-42 27-64 30-104 4-48-20-88-66-88z"/>
+      <path fill="#2f2624" d="M150 66c-54 0-86 48-80 104 4 34 18 52 28 60-2-44 12-70 52-70s54 26 52 70c10-8 24-26 28-60 6-56-26-104-80-104z"/>
+      <path fill="#2f2624" d="M92 92 84 18c24 8 44 28 52 52zM208 92l8-74c-24 8-44 28-52 52z"/><path fill="#b98352" d="M100 78 95 38c13 8 22 20 27 34zM200 78l5-40c-13 8-22 20-27 34z"/>
+      <path fill="#c98f58" d="M150 74c-42 0-62 28-60 58 2 28 30 40 60 44 30-4 58-16 60-44 2-30-18-58-60-58z"/><path fill="#2f2624" d="M150 70c-34 0-52 16-58 40 22-8 42-6 58 8 16-14 36-16 58-8-6-24-24-40-58-40z"/>
+      <path fill="#f7efe6" d="M150 92c-7 18-9 30-20 44-8 12-4 34 20 38 24-4 28-26 20-38-11-14-13-26-20-44z"/>
+      <ellipse cx="150" cy="150" rx="12" ry="9" fill="#17110f"/><circle cx="119" cy="122" r="7.500" fill="#17110f"/><circle cx="181" cy="122" r="7.500" fill="#17110f"/><circle cx="121.500" cy="119.500" r="2.200" fill="#fff"/><circle cx="183.500" cy="119.500" r="2.200" fill="#fff"/>
+      <path fill="none" stroke="#17110f" stroke-width="3" stroke-linecap="round" d="M150 159v6m0 0c-4 5-9 6-14 4m14-4c4 5 9 6 14 4"/>
+      <ellipse cx="128" cy="312" rx="21" ry="10" fill="#f7efe6"/><ellipse cx="172" cy="312" rx="21" ry="10" fill="#f7efe6"/>
+    </svg>
+    <canvas id="hund" aria-label="3D-Modell von Nala. Ziehen dreht, Tippen streichelt."></canvas>
+    <p id="ladehinweis">Nala kommt gleich …</p>
+    <div id="punkte" role="group" aria-label="Körperstellen"></div>
+    <p id="tipphilfe">Tippe auf einen Punkt oder dreh Nala</p>
+  </header>
+  <main id="ansicht" tabindex="-1"></main>
+</div>
+<nav id="tabs" aria-label="Hauptbereiche"></nav>
+<noscript><p>Für diese App muss JavaScript eingeschaltet sein.</p></noscript>
+<script src="js/kern.js"></script>
+<script src="js/logik.js"></script>
+<script src="js/speicher.js"></script>
+<script src="js/symbole.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/klang.js"></script>
+<script src="js/ansichten/formulare.js"></script>
+<script src="js/ansichten/start.js"></script>
+<script src="js/ansichten/termine.js"></script>
+<script src="js/ansichten/gesundheit.js"></script>
+<script src="js/ansichten/tagebuch.js"></script>
+<script src="js/ansichten/mehr.js"></script>
+<!-- modell-daten.js und hund3d.js laedt app.js nach dem ersten Bild nach -->
+<script src="js/app.js"></script>
+</body>
+</html>

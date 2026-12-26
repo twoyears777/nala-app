@@ -168,6 +168,8 @@
     S.art = 'geraet'; S.langsam = false;
     aendern();
   };
+  /** Ein anderer Tab hat gespeichert: Stand uebernehmen, damit keiner den anderen ueberschreibt. */
+  S.geraetNeuLesen = () => { for (const x of L.SAMMLUNGEN) roh[x] = new Map(); geraetStarten(); };
   S.starten = async (beiAenderung) => {
     melden = beiAenderung;
     if (!window.claude?.use) return geraetStarten();

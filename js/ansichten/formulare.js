@@ -1,0 +1,300 @@
+/* Formulare: welche Felder jeder Eintrag hat, wie er gespeichert und geloescht wird. */
+(() => {
+  const N = (window.Nala = window.Nala || {});
+  const L = N.logik, S = N.speicher, U = N.ui, h = N.h;
+  const F = (N.formulare = {});
+  const heute = () => L.heute();
+  const zahl = (n, l, min, max, einheit, mehr = {}) => ({ n, l, t: 'zahl', min, max, einheit, ...mehr });
+  const nichtZukunft = (v) => (v && v > heute() ? 'Das Datum liegt in der Zukunft.' : '');
+
+  N.ARTEN = {
+    termine: { tierarzt: ['Tierarzt', 'herz'], impfung: ['Impftermin', 'spritze'], friseur: ['Hundefriseur', 'schere'], training: ['Training', 'stern'], betreuung: ['Betreuung', 'haus'], sonstiges: ['Sonstiges', 'kalender'] },
+    tagebuch: { gassi: ['Gassi', 'gassi'], symptom: ['Symptom', 'puls'], futter: ['Futter', 'napf'], verdauung: ['Verdauung', 'tropfen'], training: ['Training', 'stern'], notiz: ['Notiz', 'notiz'] },
+    befunde: { allergie: ['Allergie', 'warnung'], erkrankung: ['Erkrankung', 'puls'], operation: ['Operation', 'schere'], sonstiges: ['Sonstiges', 'notiz'] },
+    kontakte: { tierarzt: ['Tierarztpraxis', 'herz'], notdienst: ['Notdienst', 'notfall'], betreuung: ['Betreuung', 'haus'], friseur: ['Hundefriseur', 'schere'], training: ['Hundeschule', 'stern'], zucht: ['Zucht oder Herkunft', 'pfote'], sonstiges: ['Sonstiges', 'person'] },
+    ausgaben: { tierarzt: ['Tierarzt', 'herz'], futter: ['Futter', 'napf'], pflege: ['Pflege', 'buerste'], zubehoer: ['Zubehör', 'marke'], versicherung: ['Versicherung & Steuer', 'schild'], betreuung: ['Betreuung & Training', 'haus'], sonstiges: ['Sonstiges', 'euro'] },
+    dokumente: { foto: ['Foto', 'bild'], ausweis: ['Ausweis & Impfpass', 'schild'], befund: ['Befund', 'puls'], versicherung: ['Versicherung', 'schild'], rechnung: ['Rechnung', 'euro'], sonstiges: ['Sonstiges', 'datei'] },
+    zonen: { nacken: ['Nacken', 'spritze'], ohren: ['Ohren', 'ohr'], augen: ['Augen', 'auge'], zaehne: ['Zähne', 'zahn'], brust: ['Herz', 'herz'], bauch: ['Bauch', 'waage'], fell: ['Fell', 'buerste'], pfoten: ['Pfoten', 'pfote'] },
+    staerke: { 1: 'leicht', 2: 'mittel', 3: 'stark' },
+  };
+  N.art = (gruppe, wert) => N.ARTEN[gruppe][wert] || N.ARTEN[gruppe].sonstiges || ['', 'pfote'];
+  const optionen = (g) => Object.entries(N.ARTEN[g]).map(([k, [t, s]]) => [k, t, s]);
+
+  // ---------- Loeschen mit Rueckgaengig ----------
+  N.entfernen = async (sammlung, id, was) => {
+    const alt = S.hole(sammlung, id);
+    if (!alt) return;
+    await S.loeschen(sammlung, id);
+    N.ton('geloescht');
+    const { id: _, ...inhalt } = alt, dateien = [alt.dateiId, ...(alt.fotos || [])].filter(Boolean);
+    setTimeout(() => U.meldung(`${was} gelöscht.`, { aktion: { text: 'Rückgängig', fn: () => S.setzen(sammlung, id, inhalt) }, ende: () => dateien.forEach((d) => S.dateiWeg(d)) }), 0);
+  };
+  const melden = (text, mehr) => { N.ton('gespeichert'); setTimeout(() => U.meldung(text, mehr), 0); };
+
+  /** Einheitlicher Weg fuer neu und aendern */
+  const oeffne = (typ, sammlung, was, id, vorgabe, bau) => {
+    if (!S.bereit()) { U.meldung(S.fehler || 'Einen Moment, deine Daten werden noch geladen.'); return null; }
+    const alt = id ? S.hole(sammlung, id) : null;
+    if (id && !alt) { U.meldung('Diesen Eintrag gibt es nicht mehr.'); return null; }
+    const neueId = id || N.neueId();
+    const d = bau(alt);
+    const { __entwurf, ...vor } = vorgabe || {};
+    return U.formular({
+      typ, id, titel: alt ? `${was} bearbeiten` : d.neuTitel || `${was} eintragen`, felder: d.felder, hinweis: d.hinweis, fokus: d.fokus, knopf: d.knopf,
+      werte: { ...d.standard, ...(alt || {}), ...(d.ausAlt?.(alt) || {}), ...vor }, beruehrt: !!__entwurf,
+      speichern: async (w) => {
+        const { id: _, ...rest } = alt || {};
+        const wert = d.umwandeln ? d.umwandeln({ ...rest, ...w }, alt) : { ...rest, ...w };
+        await S.setzen(sammlung, neueId, wert);
+        if (d.danach) d.danach(neueId, wert); else melden(`${was} gespeichert.`);
+      },
+      loeschen: alt && (() => N.entfernen(sammlung, id, was)),
+    });
+  };
+
+  F.termin = (id, v) => oeffne('termin', 'termine', 'Termin', id, v, (alt) => ({
+    neuTitel: 'Neuer Termin', fokus: 'titel', standard: { art: 'tierarzt', datum: heute() },
+    felder: [
+      { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('termine') },
+      { n: 'titel', l: 'Worum geht es?', t: 'text', pflicht: true, platz: 'z. B. Jahresuntersuchung', vorschlaege: ['Kontrolle', 'Jahresuntersuchung', 'Impfung', 'Zahnreinigung'] },
+      { n: 'datum', l: 'Datum', t: 'datum', pflicht: true, halb: true },
+      { n: 'zeit', l: 'Uhrzeit', t: 'zeit', halb: true },
+      { n: 'ort', l: 'Ort', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => ['tierarzt', 'friseur', 'betreuung', 'training'].includes(k.rolle)).slice(0, 4).map((k) => k.name) },
+      { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'Fragen an die Praxis, mitnehmen …' },
+      { n: 'ergebnis', l: 'Ergebnis', t: 'lang', wenn: () => !!alt?.erledigt },
+    ],
+    danach: (nid, w) => {
+      const kommt = !w.erledigt && w.datum >= heute();
+      melden(kommt ? `Termin gespeichert: ${L.relativ(w.datum, heute())}.` : 'Termin gespeichert.', kommt ? { aktion: { text: 'In den Kalender', fn: () => N.tu.kalenderEiner({ dataset: { schluessel: `termine-${nid}` } }) } } : {});
+    },
+  }));
+
+  F.terminFertig = (id, v) => {
+    const t = S.hole('termine', id);
+    if (!t) return U.meldung('Diesen Termin gibt es nicht mehr.');
+    const { __entwurf, ...vor } = v || {};
+    return U.formular({
+      typ: 'terminFertig', id, titel: `${t.titel}: erledigt`, knopf: 'Als erledigt speichern',
+      werte: { erledigtAm: t.datum <= heute() ? t.datum : heute(), ...vor }, beruehrt: !!__entwurf,
+      felder: [
+        { n: 'erledigtAm', l: 'Erledigt am', t: 'datum', pflicht: true, pruefe: nichtZukunft },
+        { n: 'ergebnis', l: 'Was kam heraus?', t: 'lang', platz: 'Befund, Empfehlung, nächste Schritte' },
+        zahl('kosten', 'Kosten', 0.01, 100000, '€', { platz: '0,00', hilfe: 'Landet automatisch bei den Ausgaben.' }),
+        { n: 'folge', l: 'Folgetermin', t: 'datum', pruefe: (x, w) => (x && w.erledigtAm && x <= w.erledigtAm ? 'Muss nach diesem Termin liegen.' : ''), schnell: [['in 2 Wochen', (w) => L.plusTage(w.erledigtAm || heute(), 14)], ['in 6 Monaten', (w) => L.plusMonate(w.erledigtAm || heute(), 6)], ['in 1 Jahr', (w) => L.plusMonate(w.erledigtAm || heute(), 12)]] },
+      ],
+      speichern: async (w) => {
+        const { id: _, ...rest } = t;
+        // Feste Kennungen: ein zweiter Versuch nach einem Fehler legt nichts doppelt an
+        if (w.kosten) await S.setzen('ausgaben', `termin-${id}`, { datum: w.erledigtAm, betrag: w.kosten, titel: t.titel, kategorie: { friseur: 'pflege', training: 'betreuung', betreuung: 'betreuung', sonstiges: 'sonstiges' }[t.art] || 'tierarzt' });
+        if (w.folge) await S.setzen('termine', `folge-${id}`.slice(0, 100), { art: t.art, titel: t.titel, ort: t.ort, datum: w.folge });
+        await S.setzen('termine', id, { ...rest, erledigt: true, erledigtAm: w.erledigtAm, ergebnis: w.ergebnis || t.ergebnis });
+        N.freude();
+        setTimeout(() => U.meldung('Termin erledigt.', t.art === 'impfung' ? { aktion: { text: 'Impfung eintragen', fn: () => F.impfung(null, { datum: w.erledigtAm }) } } : {}), 0);
+      },
+    });
+  };
+
+  F.impfung = (id, v) => oeffne('impfung', 'impfungen', 'Impfung', id, v, () => ({
+    fokus: 'name', standard: { datum: heute() },
+    hinweis: 'Wann die nächste Impfung fällig ist, hängt vom Impfstoff ab. Es steht im Impfpass, sonst weiß es die Tierarztpraxis.',
+    felder: [
+      { n: 'name', l: 'Impfung gegen', t: 'text', pflicht: true, vorschlaege: ['Staupe, Hepatitis, Parvovirose', 'Leptospirose', 'Tollwut', 'Zwingerhusten', 'Borreliose'], hilfe: 'Trag Impfungen mit verschiedenen Abständen einzeln ein.' },
+      { n: 'datum', l: 'Geimpft am', t: 'datum', pflicht: true, halb: true, pruefe: nichtZukunft },
+      { n: 'naechste', l: 'Nächste fällig', t: 'datum', halb: true, pruefe: (x, w) => (x && w.datum && x <= w.datum ? 'Muss nach dem Impfdatum liegen.' : ''), schnell: [['+ 1 Jahr', (w) => w.datum && L.plusMonate(w.datum, 12)], ['+ 3 Jahre', (w) => w.datum && L.plusMonate(w.datum, 36)]] },
+      { n: 'mittel', l: 'Impfstoff', t: 'text', halb: true }, { n: 'charge', l: 'Chargennummer', t: 'text', halb: true },
+      { n: 'praxis', l: 'Praxis', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => k.rolle === 'tierarzt').slice(0, 3).map((k) => k.name) },
+      { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. Verträglichkeit' },
+    ],
+  }));
+
+  F.medikament = (id, v) => oeffne('medikament', 'medikamente', 'Medikament', id, v, () => ({
+    fokus: 'name', standard: { start: heute(), alleTage: 1, zeiten: ['08:00'] },
+    hinweis: 'Trag Dosis und Dauer so ein, wie die Praxis sie verordnet hat.',
+    felder: [
+      { n: 'name', l: 'Name', t: 'text', pflicht: true },
+      { n: 'dosis', l: 'Dosis', t: 'text', platz: 'z. B. 1/2 Tablette', halb: true }, { n: 'grund', l: 'Wofür', t: 'text', halb: true },
+      zahl('alleTage', 'Alle wie viele Tage?', 1, 365, 'Tage', { pflicht: true, ganz: true, hilfe: '1 bedeutet täglich, 2 jeden zweiten Tag.' }),
+      { n: 'zeiten', l: 'Uhrzeiten', t: 'zeiten', pflicht: true },
+      { n: 'start', l: 'Beginn', t: 'datum', pflicht: true, halb: true },
+      { n: 'ende', l: 'Letzter Tag', t: 'datum', halb: true, hilfe: 'Leer bei Dauermedikamenten.', pruefe: (x, w) => (x && w.start && x < w.start ? 'Liegt vor dem Beginn.' : '') },
+      { n: 'pausiert', l: 'Pausiert', t: 'schalter' },
+      { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. mit Futter geben' },
+    ],
+  }));
+
+  F.pflege = (id, v) => oeffne('pflege', 'pflege', 'Aufgabe', id, v, (alt) => ({
+    neuTitel: 'Neue Pflege-Aufgabe', fokus: 'titel', standard: { gruppe: 'pflege', anzahl: 1, einheit: 'wochen', zone: '' },
+    ausAlt: (a) => (a ? { letzte: L.pflegeLetzte(a) || '' } : {}),
+    felder: [
+      { n: 'titel', l: 'Was ist zu tun?', t: 'text', pflicht: true, platz: 'z. B. Krallen kontrollieren' },
+      { n: 'gruppe', l: 'Bereich', t: 'knoepfe', pflicht: true, optionen: [['pflege', 'Pflege', 'buerste'], ['vorsorge', 'Vorsorge', 'schild']] },
+      zahl('anzahl', 'Alle', 1, 365, '', { pflicht: true, ganz: true, halb: true }),
+      { n: 'einheit', l: 'Zeitraum', t: 'wahl', pflicht: true, halb: true, optionen: [['tage', 'Tage'], ['wochen', 'Wochen'], ['monate', 'Monate']] },
+      { n: 'letzte', l: 'Zuletzt gemacht', t: 'datum', hilfe: 'Leer lassen, wenn du es nicht weißt. Dann zählt die Zeit ab heute.', pruefe: nichtZukunft },
+      { n: 'zone', l: 'Stelle an Nala', t: 'wahl', optionen: optionen('zonen'), hilfe: 'Dort leuchtet der Punkt am 3D-Modell, wenn es fällig ist.' },
+      { n: 'mittel', l: 'Mittel oder Produkt', t: 'text' },
+      { n: 'notiz', l: 'Notiz', t: 'lang' },
+    ],
+    umwandeln: (w) => {
+      const letzteAlt = alt && L.pflegeLetzte(alt), { letzte, ...o } = w;
+      let verlauf = alt?.verlauf || [], ab = alt?.ab || heute();
+      if ((letzte || null) !== (letzteAlt || null)) {
+        verlauf = letzte ? [...verlauf.filter((x) => x !== letzteAlt && x < letzte), letzte] : [];
+        if (!letzte) ab = heute();
+      }
+      return { ...o, verlauf, ab };
+    },
+  }));
+
+  F.gewicht = (id, v) => {
+    const letztes = L.letztesGewicht(S.daten().gewicht);
+    return oeffne('gewicht', 'gewicht', 'Gewicht', id, v, () => ({
+      fokus: 'kg', standard: { datum: heute() },
+      felder: [
+        zahl('kg', 'Gewicht', 0.1, 150, 'kg', { pflicht: true, platz: letztes ? L.zahlText(letztes.kg, 2) : '0,0', hilfe: letztes && !id ? `Zuletzt ${L.kg(letztes.kg)} am ${L.datumKurz(letztes.datum)}` : '' }),
+        { n: 'datum', l: 'Gewogen am', t: 'datum', pflicht: true, pruefe: nichtZukunft },
+        { n: 'notiz', l: 'Notiz', t: 'text' },
+      ],
+      danach: (nid, w) => {
+        const r = L.gewichtReihe(S.daten().gewicht.filter((x) => x.id !== nid)).filter((x) => x.datum <= w.datum).at(-1);
+        const d = r ? Math.round((w.kg - r.kg) * 100) / 100 : 0;
+        melden(d ? `Gewicht gespeichert: ${L.zahlText(Math.abs(d), 2)} kg ${d > 0 ? 'mehr' : 'weniger'} als beim letzten Mal.` : 'Gewicht gespeichert.');
+      },
+    }));
+  };
+
+  F.tagebuch = (id, v) => {
+    const letzteRunde = S.daten().tagebuch.filter((t) => t.art === 'gassi' && t.minuten).sort((a, b) => (a.erstellt || 0) - (b.erstellt || 0)).at(-1);
+    const ist = (...a) => (w) => a.includes(w.art), wieLetzte = v?.art === 'gassi' && letzteRunde && !id && !v.__entwurf;
+    return oeffne('tagebuch', 'tagebuch', 'Eintrag', id, v, () => ({
+      neuTitel: 'Tagebucheintrag',
+      standard: { art: 'notiz', datum: heute(), zeit: '', staerke: 1, ...(wieLetzte ? { minuten: letzteRunde.minuten, km: letzteRunde.km } : {}) },
+      felder: [
+        { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('tagebuch') },
+        { n: 'titel', l: 'Was ist dir aufgefallen?', t: 'text', pflicht: true, wenn: ist('symptom'), vorschlaege: ['Durchfall', 'Erbrechen', 'Juckreiz', 'Lahmheit', 'Husten', 'Appetitlos', 'Müde'] },
+        { n: 'staerke', l: 'Wie stark?', t: 'knoepfe', wenn: ist('symptom'), optionen: [[1, 'Leicht'], [2, 'Mittel'], [3, 'Stark']] },
+        zahl('minuten', 'Dauer', 0, 1440, 'Min.', { halb: true, wenn: ist('gassi', 'training'), hilfe: wieLetzte ? 'Wie bei der letzten Runde.' : '' }),
+        zahl('km', 'Strecke', 0, 200, 'km', { halb: true, wenn: ist('gassi') }),
+        { n: 'text', l: 'Notiz', t: 'lang' },
+        { n: 'datum', l: 'Datum', t: 'datum', pflicht: true, halb: true, pruefe: nichtZukunft }, { n: 'zeit', l: 'Uhrzeit', t: 'zeit', halb: true, hilfe: id ? '' : 'Leer: jetzt.' },
+        { n: 'fotos', l: 'Fotos', t: 'fotos' },
+      ],
+      umwandeln: (w, alt) => {
+        const o = { ...w, staerke: w.art === 'symptom' ? Number(w.staerke) : undefined };
+        if (!alt && !o.zeit && o.datum === heute()) o.zeit = L.jetztZeit(); // Zeit erst beim Speichern stempeln
+        if (w.art !== 'symptom') delete o.titel;
+        if (w.art !== 'gassi') delete o.km;
+        if (!['gassi', 'training'].includes(w.art)) delete o.minuten;
+        return o;
+      },
+    }));
+  };
+
+  F.befund = (id, v) => oeffne('befund', 'befunde', 'Befund', id, v, () => ({
+    neuTitel: 'Allergie oder Erkrankung', fokus: 'name', standard: { art: 'allergie' },
+    felder: [
+      { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('befunde') },
+      { n: 'name', l: 'Bezeichnung', t: 'text', pflicht: true, platz: 'z. B. Huhn, Arthrose' },
+      { n: 'seit', l: 'Seit', t: 'datum', pruefe: nichtZukunft },
+      { n: 'vorbei', l: 'Ausgeheilt oder nicht mehr aktuell', t: 'schalter' },
+      { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'Auslöser, Behandlung, worauf achten' },
+    ],
+  }));
+
+  F.kontakt = (id, v) => oeffne('kontakt', 'kontakte', 'Kontakt', id, v, () => ({
+    neuTitel: 'Neuer Kontakt', fokus: 'name', standard: { rolle: 'tierarzt' },
+    felder: [
+      { n: 'rolle', l: 'Wer ist das?', t: 'knoepfe', pflicht: true, optionen: optionen('kontakte') },
+      { n: 'name', l: 'Name', t: 'text', pflicht: true }, { n: 'telefon', l: 'Telefon', t: 'tel' },
+      { n: 'adresse', l: 'Adresse', t: 'text' }, { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. Sprechzeiten' },
+    ],
+  }));
+
+  F.ausgabe = (id, v) => oeffne('ausgabe', 'ausgaben', 'Ausgabe', id, v, () => ({
+    fokus: 'betrag', standard: { kategorie: 'futter', datum: heute() },
+    felder: [
+      zahl('betrag', 'Betrag', 0.01, 100000, '€', { pflicht: true, platz: '0,00' }),
+      { n: 'kategorie', l: 'Kategorie', t: 'knoepfe', pflicht: true, optionen: optionen('ausgaben') },
+      { n: 'titel', l: 'Wofür', t: 'text' }, { n: 'datum', l: 'Datum', t: 'datum', pflicht: true, pruefe: nichtZukunft },
+    ],
+  }));
+
+  F.dokument = (id, v) => oeffne('dokument', 'dokumente', 'Dokument', id, v, () => ({
+    neuTitel: 'Foto oder Dokument', standard: { kategorie: 'foto', datum: heute() },
+    felder: [
+      { n: 'dateiId', l: 'Datei (Foto oder PDF)', t: 'datei', nur: 'image/*,application/pdf', typfeld: 'typ' },
+      { n: 'titel', l: 'Titel', t: 'text', pflicht: true }, { n: 'kategorie', l: 'Kategorie', t: 'wahl', pflicht: true, optionen: optionen('dokumente') },
+      { n: 'datum', l: 'Datum', t: 'datum', pflicht: true }, { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. wo das Original liegt' },
+    ],
+    umwandeln: (w) => ({ ...w, typ: w.dateiId ? U.offenesFormular?.werte.typ || w.typ : undefined }),
+  }));
+
+  const profilFormular = (typ, titel, felder, vorher = () => ({})) => (id, v) => {
+    if (!S.bereit()) return U.meldung(S.fehler || 'Einen Moment, deine Daten werden noch geladen.');
+    const p = S.daten().profil, { __entwurf, ...vor } = v || {};
+    return U.formular({ typ, titel, felder: felder(), werte: { ...p, ...vorher(p), ...vor }, beruehrt: !!__entwurf,
+      speichern: async (w) => { await S.setzen('profil', 'nala', { ...S.daten().profil, ...w }); melden('Gespeichert.'); } });
+  };
+  F.profil = profilFormular('profil', 'Steckbrief', () => [
+    { n: 'fotoId', l: 'Profilfoto', t: 'datei', bild: 'image' },
+    { n: 'name', l: 'Name', t: 'text', pflicht: true },
+    { n: 'geburtstag', l: 'Geburtstag', t: 'datum', pruefe: nichtZukunft }, { n: 'ungefaehr', l: 'Geburtstag ist nur geschätzt', t: 'schalter' },
+    { n: 'rasse', l: 'Rasse', t: 'text', platz: 'z. B. Sheltie', halb: true }, { n: 'farbe', l: 'Fellfarbe', t: 'text', halb: true },
+    { n: 'geschlecht', l: 'Geschlecht', t: 'wahl', halb: true, optionen: [['weiblich', 'Hündin'], ['maennlich', 'Rüde']] },
+    { n: 'kastriert', l: 'Kastriert', t: 'wahl', halb: true, optionen: [['ja', 'Ja'], ['nein', 'Nein']] },
+    zahl('groesse', 'Schulterhöhe', 5, 130, 'cm'),
+    zahl('gewichtVon', 'Zielgewicht von', 0.1, 150, 'kg', { halb: true }),
+    zahl('gewichtBis', 'Zielgewicht bis', 0.1, 150, 'kg', { halb: true, pruefe: (x, w) => { const a = L.zahl(w.gewichtVon); return x && a && x < a ? 'Kleiner als der erste Wert.' : ''; } }),
+    { n: 'notiz', l: 'Besonderheiten', t: 'lang', platz: 'z. B. Angst vor Gewitter, verträgt sich mit Katzen' },
+  ]);
+  F.papiere = profilFormular('papiere', 'Chip, Ausweis und Versicherung', () => [
+    { n: 'chip', l: 'Chipnummer', t: 'text', platz: '15 Ziffern', pruefe: (x) => (x && !/^\d{15}$/.test(x.replace(/[\s-]/g, '')) ? 'Eine Chipnummer hat 15 Ziffern.' : '') },
+    { n: 'register', l: 'Registriert bei', t: 'text', vorschlaege: ['TASSO', 'FINDEFIX'] },
+    { n: 'ausweis', l: 'Heimtierausweis Nr.', t: 'text', halb: true }, { n: 'steuer', l: 'Steuermarke', t: 'text', halb: true },
+    { n: 'versicherung', l: 'Versicherung', t: 'text', halb: true }, { n: 'police', l: 'Vertragsnummer', t: 'text', halb: true },
+    { n: 'halter', l: 'Halter', t: 'text', halb: true }, { n: 'telefon', l: 'Notfall-Telefon', t: 'tel', halb: true },
+  ]);
+  F.futter = profilFormular('futter', 'Futter', () => [
+    { n: 'futter', l: 'Futtersorte', t: 'text' },
+    zahl('kcal', 'Energie je 100 g', 10, 900, 'kcal', { hilfe: 'Steht auf der Packung oder beim Hersteller.' }),
+    zahl('mahlzeiten', 'Mahlzeiten am Tag', 1, 8, '', { ganz: true }),
+    { n: 'faktor', l: 'Aktivität', t: 'wahl', optionen: [['1.2', 'Sehr ruhig oder neigt zu Übergewicht'], ['1.4', 'Eher ruhig oder älter'], ['1.6', 'Normal aktiv, kastriert'], ['1.8', 'Normal aktiv, nicht kastriert'], ['2.2', 'Sehr aktiv']] },
+  ], (p) => (p.faktor ? { faktor: String(p.faktor) } : {}));
+
+  // ---------- Vorlagen fuer den Pflegeplan ----------
+  N.VORLAGEN = [
+    { titel: 'Fell bürsten', gruppe: 'pflege', zone: 'fell', anzahl: 3, einheit: 'tage', info: 'Langes Fell verfilzt sonst, vor allem hinter den Ohren und an den Beinen.', an: true },
+    { titel: 'Zähne kontrollieren und putzen', gruppe: 'pflege', zone: 'zaehne', anzahl: 2, einheit: 'tage', info: 'Je öfter, desto weniger Zahnstein.', an: true },
+    { titel: 'Ohren kontrollieren', gruppe: 'pflege', zone: 'ohren', anzahl: 2, einheit: 'wochen', info: 'Auf Rötung, Geruch und Schmutz achten.', an: true },
+    { titel: 'Krallen und Ballen kontrollieren', gruppe: 'pflege', zone: 'pfoten', anzahl: 4, einheit: 'wochen', info: 'Im Winter auch auf Streusalz achten.', an: true },
+    { titel: 'Entwurmung oder Kotprobe', gruppe: 'vorsorge', zone: 'bauch', anzahl: 3, einheit: 'monate', info: 'ESCCAP rät allgemein zu mindestens viermal im Jahr. Wie oft bei euch, sagt die Praxis.', an: true },
+    { titel: 'Zecken- und Flohschutz', gruppe: 'vorsorge', zone: 'nacken', anzahl: 4, einheit: 'wochen', info: 'Den Abstand gibt das Mittel vor. Bitte an die Packung anpassen.', an: false },
+    { titel: 'Jahresuntersuchung', gruppe: 'vorsorge', zone: 'brust', anzahl: 12, einheit: 'monate', info: 'Einmal im Jahr durchchecken lassen, ältere Hunde eher öfter.', an: true },
+    { titel: 'Augen reinigen', gruppe: 'pflege', zone: 'augen', anzahl: 1, einheit: 'wochen', info: 'Mit einem weichen, feuchten Tuch.', an: false },
+  ];
+  N.tu.vorlagen = () => {
+    if (!S.bereit()) return U.meldung(S.fehler || 'Einen Moment, deine Daten werden noch geladen.');
+    const da = new Set(S.daten().pflege.map((p) => p.titel.toLowerCase()));
+    const offen = N.VORLAGEN.filter((x) => !da.has(x.titel.toLowerCase()));
+    if (!offen.length) return U.meldung('Alle Vorlagen sind schon im Plan.');
+    const b = U.blatt({
+      titel: 'Pflegeplan zusammenstellen',
+      inhalt: () => h`<p class="hinweistext">Übliche Richtwerte, die Zeit zählt ab heute. Du kannst später alles anpassen.</p><ul class="auswahl">${offen.map((x, i) => h`<li><label><input type="checkbox" id="vorlage-${i}" ${x.an ? h`checked` : ''}><span><b>${x.titel}</b><small>${L.intervallText(x.anzahl, x.einheit).replace(/^./, (c) => c.toUpperCase())}. ${x.info}</small></span></label></li>`)}</ul>`,
+      fuss: h`<button type="button" class="knopf haupt" data-los>In den Plan übernehmen</button>`,
+    });
+    const los = N.$('[data-los]', b.el);
+    los.onclick = async () => {
+      const wahl = offen.filter((_, i) => document.getElementById(`vorlage-${i}`).checked);
+      if (!wahl.length) return U.meldung('Bitte mindestens eine Aufgabe ankreuzen.');
+      los.disabled = true;
+      try {
+        for (const { titel, gruppe, zone, anzahl, einheit } of wahl) await S.setzen('pflege', N.neueId(), { titel, gruppe, zone, anzahl, einheit, ab: heute(), verlauf: [] });
+        b.zu(true); melden(wahl.length === 1 ? '1 Aufgabe übernommen.' : `${wahl.length} Aufgaben übernommen.`);
+      } catch (e) { los.disabled = false; U.meldung(e.message, { art: 'fehler' }); }
+    };
+  };
+
+  // data-tu="neu" data-typ="termin" / data-tu="aendern" data-typ data-id
+  N.tu.neu = (el) => { const { typ, tu, k, ...v } = el.dataset; F[typ](null, v); };
+  N.tu.aendern = (el) => F[el.dataset.typ](el.dataset.id);
+})();
