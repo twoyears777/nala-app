@@ -64,7 +64,7 @@
   /** Zeile unter Mehr, Einstellungen */
   M.zeile = () => h`<li class="zeile mitteilungen">
     ${M.moeglich() ? h`<label class="schalter" for="mitteilungsschalter"><span>${N.symbol('glocke')} Mitteilungen</span><input type="checkbox" role="switch" id="mitteilungsschalter" aria-describedby="mitteilungstext" ${M.an() ? h`checked` : ''} ${laeuft ? h`disabled` : ''}></label>` : h`<b class="schalter"><span>${N.symbol('glocke')} Mitteilungen</span></b>`}
-    <p class="hinweistext" id="mitteilungstext">${laeuft ? 'Einen Moment …' : M.moeglich() ? 'Für Zeckenschutz und Termine, am Tag selbst. Gilt für dieses Handy.' : M.warumNicht()}</p>
+    <p class="hinweistext" id="mitteilungstext">${laeuft ? 'Einen Moment …' : M.moeglich() ? 'Für Zeckenschutz, Entwurmung und Termine, am Tag selbst. Gilt für dieses Handy.' : M.warumNicht()}</p>
     ${M.an() ? h`<label class="morgens" for="mitteilungszeit"><span>Morgens um</span><select id="mitteilungszeit" ${laeuft ? h`disabled` : ''}>${zeiten().map((z) => h`<option value="${z}" ${z === M.uhrzeit() ? h`selected` : ''}>${+z.slice(0, 2)}${z.endsWith(':00') ? '' : z.slice(2)} Uhr</option>`)}</select></label>` : ''}</li>`;
   document.addEventListener('change', (e) => {
     if (e.target.id === 'mitteilungsschalter') { if (e.target.checked) M.einschalten(); else M.ausschalten(); }

@@ -75,7 +75,7 @@ async function bearbeiten(req: Request) {
       const e = await ruf("nala_push_an", { p_token: sitzung, p_endpoint: abo.endpoint, p_p256dh: abo.p256dh, p_auth: abo.auth, p_uhrzeit: uhrzeit });
       if (e === "voll") throw new Abbruch("push_voll", 429);
       // Neues Geraet: gleich eine schicken, damit man sieht, dass es klappt
-      if (e === "neu" && !(await schicken(abo, { schluessel: "an", titel: "Mitteilungen sind an", text: `Morgens um ${uhrzeit} Uhr erfährst du hier, wenn Zeckenschutz oder ein Termin dran ist.`, dauer: 600 }, await paarHolen()))) {
+      if (e === "neu" && !(await schicken(abo, { schluessel: "an", titel: "Mitteilungen sind an", text: `Morgens um ${uhrzeit} Uhr erfährst du hier, wenn Zeckenschutz, Entwurmung oder ein Termin dran ist.`, dauer: 600 }, await paarHolen()))) {
         await ruf("nala_push_aus", { p_endpoint: abo.endpoint });
         throw new Abbruch("push", 502);
       }

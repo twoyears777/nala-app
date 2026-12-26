@@ -1,7 +1,7 @@
 /* Service Worker: haelt die Dateien der App bereit, damit sie ohne Internet startet.
    Antworten des Servers und Fotos gehen hier nicht durch und werden nie aufgehoben.
    FASSUNG und DATEIEN schreibt werkzeug/fassung.js. Nach jeder Aenderung an der App: node werkzeug/fassung.js */
-const FASSUNG = '73f66369cd53';
+const FASSUNG = 'a397f8c0efe4';
 const DATEIEN = {
  "css/app.css": "sha256-PGl5RBhdlW2q3QJgPIEMebljqrZRz5RjVwy1EZCAjCA=",
  "index.html": "sha256-9QKFhQ7qys10mQ0zfSkCy7UYHNDRm7X73/KR9MJ/xkc=",
@@ -18,8 +18,8 @@ const DATEIEN = {
  "js/hund3d.js": "sha256-jTPKb2/68ucpYXELM65BPRV/EA3O1+fdWLz/iM7cfEo=",
  "js/kern.js": "sha256-GgTRB6ym7DpCE9RIZc+icAA54DtdF2G12AHwz5Ro1Fc=",
  "js/klang.js": "sha256-HHul9J90c4jnxuGiMBF+eOFyfgmSX63QfVuOKP4783s=",
- "js/logik.js": "sha256-923sRW+x8SvNfsd9sxccUmZhUEriB6+t5DzKP2f1oGc=",
- "js/mitteilungen.js": "sha256-HQXygAZCSx9/1s2Lo/lrWk84szCKGnEuP7wiyHz4aqY=",
+ "js/logik.js": "sha256-VgUK8IJ/feu2DHDSmZKDbWiSFcJq8//AxiL62HgON9w=",
+ "js/mitteilungen.js": "sha256-YdQOM9+iRoEH2zqIkZhLCvQKR5CorvmYduKNavU01PY=",
  "js/modell-daten.js": "sha256-MlOnESfNMS5tYUP6WthsyimrNvrDPpOdHa1jRw4vKd8=",
  "js/speicher.js": "sha256-DpIC1a0kh4f7fCS4IxdSFz1zMIZkt+o8NN562IItX0Y=",
  "js/symbole.js": "sha256-xtahFdC8bVh+xChRUz8d9KyRqfP3l/gpOef0MwrdKlY=",
