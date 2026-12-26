@@ -1,0 +1,12 @@
+# Geheimes und Persönliches
+.env
+.env.*
+*.key
+*.pem
+nala-sicherung*.json
+# Installiertes und Zwischenstände
+node_modules/
+__pycache__/
+*.log
+tests/bilder/
+.DS_Store

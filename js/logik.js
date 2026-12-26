@@ -1,0 +1,301 @@
+/* Logik: reine Funktionen ohne Oberflaeche. Alle Ansichten rechnen hiermit, damit Angaben sich nie widersprechen.
+   Datum = 'JJJJ-MM-TT' (Kalendertag ohne Zeitzone), Uhrzeit = 'HH:MM'. */
+(() => {
+  const N = ((typeof window !== 'undefined' ? window : globalThis).Nala = (typeof window !== 'undefined' ? window : globalThis).Nala || {});
+  const L = (N.logik = {});
+  const zwei = (n) => String(n).padStart(2, '0');
+
+  // ---------- Kalender ----------
+  L.datumGueltig = (s) => {
+    const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || '');
+    if (!m || +m[1] < 1900 || +m[1] > 2200) return false;
+    const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+  };
+  L.zeitGueltig = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(s || '');
+  L.heute = (d = new Date()) => `${d.getFullYear()}-${zwei(d.getMonth() + 1)}-${zwei(d.getDate())}`;
+  L.jetztZeit = (d = new Date()) => `${zwei(d.getHours())}:${zwei(d.getMinutes())}`;
+  // Tagesnummer in UTC: dadurch spielt die Sommerzeit keine Rolle.
+  const nr = (s) => { const [j, m, t] = s.split('-').map(Number); return Date.UTC(j, m - 1, t) / 864e5; };
+  const ausNr = (n) => new Date(n * 864e5).toISOString().slice(0, 10);
+  L.plusTage = (s, n) => ausNr(nr(s) + n);
+  L.plusMonate = (s, n) => {
+    const [j, m, t] = s.split('-').map(Number);
+    const ziel = j * 12 + (m - 1) + n;
+    const jahr = Math.floor(ziel / 12), monat = ziel - jahr * 12;
+    const letzter = new Date(Date.UTC(jahr, monat + 1, 0)).getUTCDate();
+    return `${jahr}-${zwei(monat + 1)}-${zwei(Math.min(t, letzter))}`;
+  };
+  L.tageBis = (von, bis) => nr(bis) - nr(von);
+  L.wochentag = (s) => (new Date(nr(s) * 864e5).getUTCDay() + 6) % 7; // 0 = Montag
+  L.plusIntervall = (s, anzahl, einheit) =>
+    einheit === 'monate' ? L.plusMonate(s, anzahl) : L.plusTage(s, anzahl * (einheit === 'wochen' ? 7 : 1));
+
+  const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const TAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  L.MONATE = MONATE; L.TAGE = TAGE;
+  L.datumText = (s) => (L.datumGueltig(s) ? `${+s.slice(8)}. ${MONATE[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}` : '');
+  L.datumKurz = (s) => (L.datumGueltig(s) ? `${s.slice(8)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '');
+  L.relativ = (s, heute) => {
+    const n = L.tageBis(heute, s);
+    if (n === 0) return 'heute';
+    if (n === 1) return 'morgen';
+    if (n === -1) return 'gestern';
+    if (n > 1 && n < 7) return `${TAGE[L.wochentag(s)]}, in ${n} Tagen`;
+    if (n >= 7 && n <= 28) return `in ${n} Tagen`;
+    if (n < -1 && n >= -28) return `vor ${-n} Tagen`;
+    return (n < 0 ? 'seit ' : '') + L.datumText(s);
+  };
+  L.ueberfaelligText = (tage) => (tage === -1 ? 'seit gestern fällig' : `seit ${-tage} Tagen fällig`);
+  L.intervallText = (n, einheit) => {
+    const [ein, mehr] = { tage: ['Tag', 'Tage'], wochen: ['Woche', 'Wochen'], monate: ['Monat', 'Monate'] }[einheit] || ['Tag', 'Tage'];
+    return n === 1 ? { Tag: 'jeden Tag', Woche: 'jede Woche', Monat: 'jeden Monat' }[ein] : `alle ${n} ${mehr}`;
+  };
+
+  // ---------- Zahlen ----------
+  L.zahl = (v) => {
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    const s = String(v ?? '').trim().replace(/\s/g, '');
+    if (!s) return null;
+    // 1.234,56 und 12,5 und 12.5 werden verstanden
+    const t = s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s;
+    return /^-?\d+(\.\d+)?$|^-?\.\d+$/.test(t) ? Number(t) : null;
+  };
+  L.zahlText = (n, stellen = 1) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: stellen }).format(n);
+  L.kg = (n) => `${L.zahlText(n, 2)} kg`;
+  L.euro = (n) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n);
+
+  // ---------- Alter ----------
+  L.alter = (geb, heute) => {
+    if (!L.datumGueltig(geb) || L.tageBis(geb, heute) < 0) return null;
+    let monate = (+heute.slice(0, 4) - +geb.slice(0, 4)) * 12 + (+heute.slice(5, 7) - +geb.slice(5, 7));
+    if (L.tageBis(L.plusMonate(geb, monate), heute) < 0) monate--;
+    return { jahre: Math.floor(monate / 12), monate: monate % 12, gesamtMonate: monate, tage: L.tageBis(geb, heute) };
+  };
+  const mz = (n, e, m) => `${n} ${n === 1 ? e : m}`;
+  L.alterText = (geb, heute, ungefaehr) => {
+    const a = L.alter(geb, heute);
+    if (!a) return '';
+    const vor = ungefaehr ? 'etwa ' : '';
+    if (a.gesamtMonate < 4) return vor + mz(Math.floor(a.tage / 7), 'Woche', 'Wochen');
+    if (a.jahre === 0) return vor + mz(a.monate, 'Monat', 'Monate');
+    return vor + mz(a.jahre, 'Jahr', 'Jahre') + (a.monate && !ungefaehr ? `, ${mz(a.monate, 'Monat', 'Monate')}` : '');
+  };
+  /** Grobe Faustregel fuer kleine und mittlere Hunde: 1 Jahr = 15, 2 Jahre = 24, danach je 5. */
+  L.menschenjahre = (geb, heute) => {
+    const a = L.alter(geb, heute);
+    if (!a) return null;
+    const j = a.gesamtMonate / 12;
+    return Math.round(j < 1 ? j * 15 : j < 2 ? 15 + (j - 1) * 9 : 24 + (j - 2) * 5);
+  };
+  L.geburtstag = (geb, heute) => {
+    if (!L.datumGueltig(geb) || L.tageBis(geb, heute) < 0) return null;
+    let j = +heute.slice(0, 4) - +geb.slice(0, 4);
+    if (j < 1) j = 1;
+    let d = L.plusMonate(geb, j * 12);
+    if (L.tageBis(heute, d) < 0) d = L.plusMonate(geb, ++j * 12);
+    return { datum: d, wird: j, tage: L.tageBis(heute, d) };
+  };
+
+  // ---------- Datenmodell: Form jeder Sammlung. Auch Gelesenes und Importiertes laeuft hier durch. ----------
+  const T = (max = 200) => ({ t: 'text', max });
+  const D = { t: 'datum' }, Z = { t: 'zeit' }, B = { t: 'janein' };
+  const Zahl = (min, max) => ({ t: 'zahl', min, max });
+  const W = (...werte) => ({ t: 'wahl', werte });
+  L.ZONEN = ['nacken', 'ohren', 'augen', 'zaehne', 'brust', 'bauch', 'fell', 'pfoten'];
+  L.EINHEITEN = ['tage', 'wochen', 'monate'];
+  L.SCHEMA = {
+    profil: { name: T(60), rasse: T(80), geschlecht: W('weiblich', 'maennlich'), kastriert: W('ja', 'nein'), geburtstag: D, ungefaehr: B, farbe: T(120), groesse: Zahl(5, 130),
+      chip: T(40), register: T(80), ausweis: T(60), steuer: T(60), versicherung: T(120), police: T(80), halter: T(120), telefon: T(60), notiz: T(2000),
+      gewichtVon: Zahl(0.1, 150), gewichtBis: Zahl(0.1, 150), futter: T(120), kcal: Zahl(10, 900), faktor: Zahl(0.5, 5), mahlzeiten: Zahl(1, 8), fotoId: T(200) },
+    termine: { art: W('tierarzt', 'impfung', 'friseur', 'training', 'betreuung', 'sonstiges'), titel: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, ort: T(200), notiz: T(4000), erledigt: B, erledigtAm: D, ergebnis: T(4000) },
+    impfungen: { name: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, naechste: D, mittel: T(120), charge: T(60), praxis: T(120), notiz: T(2000) },
+    medikamente: { name: { ...T(120), pflicht: 1 }, dosis: T(120), grund: T(200), start: { ...D, pflicht: 1 }, ende: D, alleTage: { ...Zahl(1, 365), ganz: 1 }, zeiten: { t: 'zeiten' }, pausiert: B, notiz: T(2000) },
+    pflege: { titel: { ...T(120), pflicht: 1 }, gruppe: W('vorsorge', 'pflege'), zone: { t: 'wahl', werte: L.ZONEN }, anzahl: { ...Zahl(1, 365), ganz: 1, pflicht: 1 }, einheit: { ...W(...L.EINHEITEN), pflicht: 1 }, ab: { ...D, pflicht: 1 }, verlauf: { t: 'daten' }, mittel: T(120), notiz: T(2000) },
+    gewicht: { datum: { ...D, pflicht: 1 }, kg: { ...Zahl(0.1, 150), pflicht: 1 }, notiz: T(500) },
+    tagebuch: { art: { ...W('gassi', 'symptom', 'futter', 'verdauung', 'training', 'notiz'), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, titel: T(120), text: T(4000), minuten: Zahl(0, 1440), km: Zahl(0, 200), staerke: { ...Zahl(1, 3), ganz: 1 }, fotos: { t: 'ids' } },
+    befunde: { art: { ...W('allergie', 'erkrankung', 'operation', 'sonstiges'), pflicht: 1 }, name: { ...T(160), pflicht: 1 }, seit: D, vorbei: B, notiz: T(4000) },
+    kontakte: { rolle: W('tierarzt', 'notdienst', 'betreuung', 'friseur', 'training', 'zucht', 'sonstiges'), name: { ...T(120), pflicht: 1 }, telefon: T(60), adresse: T(240), notiz: T(2000) },
+    ausgaben: { datum: { ...D, pflicht: 1 }, betrag: { ...Zahl(0.01, 100000), pflicht: 1 }, kategorie: { ...W('tierarzt', 'futter', 'pflege', 'zubehoer', 'versicherung', 'betreuung', 'sonstiges'), pflicht: 1 }, titel: T(160) },
+    dokumente: { titel: { ...T(160), pflicht: 1 }, kategorie: W('foto', 'ausweis', 'befund', 'versicherung', 'rechnung', 'sonstiges'), datum: { ...D, pflicht: 1 }, dateiId: T(200), typ: T(80), notiz: T(2000) },
+    tage: { gaben: { t: 'gaben' } },
+  };
+  L.SAMMLUNGEN = Object.keys(L.SCHEMA);
+  const wert = (f, v) => {
+    if (v === null || v === undefined || v === '') return undefined;
+    switch (f.t) {
+      case 'text': { const s = typeof v === 'string' || typeof v === 'number' ? String(v).trim().slice(0, f.max) : ''; return s || undefined; }
+      case 'datum': return L.datumGueltig(v) ? v : undefined;
+      case 'zeit': return L.zeitGueltig(v) ? v : undefined;
+      case 'janein': return v === true ? true : undefined;
+      case 'zahl': { const n = L.zahl(v); return n === null || n < f.min || n > f.max || (f.ganz && !Number.isInteger(n)) ? undefined : n; }
+      case 'wahl': return f.werte.includes(v) ? v : undefined;
+      case 'zeiten': return Array.isArray(v) ? [...new Set(v.filter(L.zeitGueltig))].sort().slice(0, 12) : undefined;
+      case 'daten': return Array.isArray(v) ? [...new Set(v.filter(L.datumGueltig))].sort().slice(-80) : undefined;
+      case 'ids': return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && /^[\w.~:@+-]{1,200}$/.test(x)).slice(0, 20) : undefined;
+      case 'gaben': {
+        if (typeof v !== 'object' || Array.isArray(v)) return undefined;
+        const o = {};
+        for (const [k, w] of Object.entries(v).slice(0, 400)) if (/^[\w.-]{1,120}$/.test(k) && (w === false || (typeof w === 'string' && w.length < 40))) o[k] = w;
+        return o;
+      }
+    }
+  };
+  /** Saeubert einen Eintrag nach Schema. Gibt null zurueck, wenn ein Pflichtfeld fehlt. */
+  L.pruefen = (sammlung, roh) => {
+    const schema = L.SCHEMA[sammlung];
+    if (!schema || !roh || typeof roh !== 'object' || Array.isArray(roh)) return null;
+    const o = {};
+    for (const [k, f] of Object.entries(schema)) {
+      const w = wert(f, roh[k]);
+      if (w === undefined) { if (f.pflicht) return null; } else o[k] = w;
+    }
+    if (typeof roh.erstellt === 'number' && Number.isFinite(roh.erstellt)) o.erstellt = roh.erstellt;
+    return o;
+  };
+  L.idGueltig = (id) => typeof id === 'string' && /^[\w-]{1,120}$/.test(id);
+
+  // ---------- Faelligkeiten: die eine gemeinsame Quelle ----------
+  const BALD = 14;
+  L.status = (tage) => (tage < 0 ? 'ueberfaellig' : tage === 0 ? 'heute' : tage <= BALD ? 'bald' : 'spaeter');
+  L.pflegeLetzte = (p) => (p.verlauf && p.verlauf.length ? p.verlauf[p.verlauf.length - 1] : null);
+  L.pflegeNaechste = (p) => L.plusIntervall(L.pflegeLetzte(p) || p.ab, p.anzahl, p.einheit);
+  const gleich = (s) => (s || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
+  const neuer = (a, b) => (a.datum === b.datum ? (a.erstellt || 0) - (b.erstellt || 0) : a.datum < b.datum ? -1 : 1);
+  /** Je Impfung zaehlt nur der neueste Eintrag. */
+  L.aktuelleImpfungen = (impfungen) => {
+    const m = new Map();
+    for (const i of impfungen) { const k = gleich(i.name), alt = m.get(k); if (!alt || neuer(alt, i) < 0) m.set(k, i); }
+    return [...m.values()];
+  };
+  /**
+   * Alles, was ansteht: offene Termine, naechste Impfungen, Vorsorge und Pflege, Geburtstag.
+   * -> [{schluessel, quelle, id, titel, datum, zeit, zone, art, tage, status}] nach Datum sortiert
+   */
+  L.faelligkeiten = (d, heute) => {
+    const l = [];
+    const dazu = (o) => { o.tage = L.tageBis(heute, o.datum); o.status = L.status(o.tage); o.schluessel = `${o.quelle}-${o.id}`; l.push(o); };
+    for (const t of d.termine || []) if (!t.erledigt) dazu({ quelle: 'termine', id: t.id, titel: t.titel, datum: t.datum, zeit: t.zeit, ort: t.ort, art: t.art || 'sonstiges', zone: null });
+    for (const i of L.aktuelleImpfungen(d.impfungen || [])) if (i.naechste) dazu({ quelle: 'impfungen', id: i.id, titel: `Impfung: ${i.name}`, datum: i.naechste, art: 'impfung', zone: 'nacken' });
+    for (const p of d.pflege || []) dazu({ quelle: 'pflege', id: p.id, titel: p.titel, datum: L.pflegeNaechste(p), art: p.gruppe || 'pflege', zone: p.zone || null });
+    const g = d.profil && L.geburtstag(d.profil.geburtstag, heute);
+    if (g && !d.profil.ungefaehr) dazu({ quelle: 'profil', id: 'nala', titel: `${d.profil.name || 'Nala'} wird ${g.wird}`, datum: g.datum, art: 'geburtstag', zone: null });
+    return l.sort((a, b) => a.datum.localeCompare(b.datum) || (a.zeit || '99').localeCompare(b.zeit || '99') || a.titel.localeCompare(b.titel, 'de'));
+  };
+
+  // ---------- Medikamente ----------
+  L.gabeSchluessel = (medId, zeit) => `${medId}_${zeit.replace(':', '')}`;
+  L.medAktivAm = (m, tag) => {
+    if (m.pausiert || tag < m.start || (m.ende && tag > m.ende)) return false;
+    return L.tageBis(m.start, tag) % (m.alleTage || 1) === 0;
+  };
+  L.medStatus = (m, heute) => (m.ende && m.ende < heute ? 'beendet' : m.pausiert ? 'pausiert' : m.start > heute ? 'geplant' : 'aktiv');
+  /** Gaben eines Tages: [{schluessel, med, zeit, gegeben, verpasst}] */
+  L.gaben = (medikamente, tagDoc, tag, jetzt = null) => {
+    const g = tagDoc?.gaben || {}, l = [];
+    for (const m of medikamente || []) {
+      if (!L.medAktivAm(m, tag)) continue;
+      for (const zeit of m.zeiten?.length ? m.zeiten : ['08:00']) {
+        const schluessel = L.gabeSchluessel(m.id, zeit), gegeben = g[schluessel] || null;
+        l.push({ schluessel, med: m, zeit, gegeben, verpasst: !gegeben && jetzt !== null && zeit < jetzt });
+      }
+    }
+    return l.sort((a, b) => a.zeit.localeCompare(b.zeit) || a.med.name.localeCompare(b.med.name, 'de'));
+  };
+
+  /** Welche Koerperstellen brauchen Aufmerksamkeit? -> { zone: Anzahl } */
+  L.zonenFaellig = (faellig, gabenHeute) => {
+    const z = {};
+    for (const f of faellig) if (f.zone && f.tage <= 0) z[f.zone] = (z[f.zone] || 0) + 1;
+    const offen = gabenHeute.filter((g) => g.verpasst).length;
+    if (offen) z.brust = (z.brust || 0) + offen;
+    return z;
+  };
+
+  // ---------- Gewicht und Futter ----------
+  L.gewichtReihe = (gewicht) => [...(gewicht || [])].sort(neuer);
+  L.letztesGewicht = (gewicht) => L.gewichtReihe(gewicht).at(-1) || null;
+  /** Ruheenergiebedarf 70 * kg^0,75, mal Faktor. Uebliche Faustformel, nur Richtwert. */
+  L.futter = (kg, kcal100, faktor) => {
+    if (!(kg > 0) || !(faktor > 0)) return null;
+    const bedarf = 70 * Math.pow(kg, 0.75) * faktor;
+    return { kcal: Math.round(bedarf / 5) * 5, gramm: kcal100 > 0 ? Math.round((bedarf / kcal100) * 100 / 5) * 5 : null };
+  };
+
+  // ---------- Kalenderdatei ----------
+  const icsText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const falten = (z) => { // hoechstens 75 Bytes je Zeile, ohne Umlaute zu zerreissen
+    let aus = '', n = 0;
+    for (const c of z) { const b = new TextEncoder().encode(c).length; if (n + b > 74) { aus += '\r\n '; n = 1; } aus += c; n += b; }
+    return aus;
+  };
+  const kompakt = (d, z) => d.replace(/-/g, '') + (z ? `T${z.replace(':', '')}00` : '');
+  const stundeSpaeter = (d, z) => { const h = +z.slice(0, 2) + 1; return h < 24 ? kompakt(d, `${zwei(h)}:${z.slice(3)}`) : kompakt(L.plusTage(d, 1), `00:${z.slice(3)}`); };
+  L.ics = (faellig, medikamente, heute, name = 'Nala', jetzt = new Date()) => {
+    const stempel = jetzt.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z';
+    const z = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nala App//DE', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', `X-WR-CALNAME:${icsText(name)}`];
+    const ereignis = (uid, titel, zeilen, alarm, ort, text) => {
+      z.push('BEGIN:VEVENT', `UID:${uid}@nala-app`, `DTSTAMP:${stempel}`, `SUMMARY:${icsText(titel)}`, ...zeilen);
+      if (ort) z.push(`LOCATION:${icsText(ort)}`);
+      if (text) z.push(`DESCRIPTION:${icsText(text)}`);
+      z.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(titel)}`, `TRIGGER:${alarm}`, 'END:VALARM', 'END:VEVENT');
+    };
+    for (const f of faellig) {
+      // Ueberfaelliges auf heute legen, sonst erinnert der Kalender nie daran
+      const tag = f.datum < heute ? heute : f.datum, titel = f.quelle === 'profil' ? f.titel : `${name}: ${f.titel}`;
+      if (f.zeit && f.datum >= heute) ereignis(f.schluessel, titel, [`DTSTART:${kompakt(tag, f.zeit)}`, `DTEND:${stundeSpaeter(tag, f.zeit)}`], '-PT2H', f.ort);
+      else ereignis(f.schluessel, titel, [`DTSTART;VALUE=DATE:${kompakt(tag)}`, `DTEND;VALUE=DATE:${kompakt(L.plusTage(tag, 1))}`], 'PT9H', f.ort);
+    }
+    for (const m of medikamente || []) {
+      if (m.pausiert || (m.ende && m.ende < heute)) continue;
+      const n = m.alleTage || 1;
+      let ab = m.start;
+      if (ab < heute) ab = L.plusTage(m.start, Math.ceil(L.tageBis(m.start, heute) / n) * n);
+      if (m.ende && ab > m.ende) continue;
+      for (const zeit of m.zeiten?.length ? m.zeiten : ['08:00']) {
+        const ende = zeit < '23:45' ? kompakt(ab, `${zwei(Math.floor((+zeit.slice(0, 2) * 60 + +zeit.slice(3) + 15) / 60))}:${zwei((+zeit.slice(3) + 15) % 60)}`) : kompakt(L.plusTage(ab, 1), '00:00');
+        ereignis(`med-${L.gabeSchluessel(m.id, zeit)}`, `${name}: ${m.name}${m.dosis ? `, ${m.dosis}` : ''}`,
+          [`DTSTART:${kompakt(ab, zeit)}`, `DTEND:${ende}`, `RRULE:FREQ=DAILY;INTERVAL=${n}${m.ende ? `;UNTIL=${kompakt(m.ende, '23:59')}` : ''}`], 'PT0M');
+      }
+    }
+    z.push('END:VCALENDAR');
+    return z.map(falten).join('\r\n') + '\r\n';
+  };
+  L.googleLink = (f, name = 'Nala') => {
+    const dates = f.zeit ? `${kompakt(f.datum, f.zeit)}/${stundeSpaeter(f.datum, f.zeit)}` : `${kompakt(f.datum)}/${kompakt(L.plusTage(f.datum, 1))}`;
+    const p = new URLSearchParams({ action: 'TEMPLATE', text: f.quelle === 'profil' ? f.titel : `${name}: ${f.titel}`, dates });
+    if (f.ort) p.set('location', f.ort);
+    return `https://calendar.google.com/calendar/render?${p}`;
+  };
+
+  // ---------- Sicherung ----------
+  L.sicherung = (daten, jetzt = new Date()) => {
+    const aus = {};
+    for (const s of L.SAMMLUNGEN) {
+      aus[s] = {};
+      if (s === 'profil') { if (daten.profil) aus.profil.nala = daten.profil; continue; }
+      for (const e of Array.isArray(daten[s]) ? daten[s] : Object.entries(daten[s] || {}).map(([id, o]) => ({ id, ...o }))) { const { id, ...rest } = e; aus[s][id] = rest; }
+    }
+    return { app: 'nala', version: 1, erstellt: jetzt.toISOString(), daten: aus };
+  };
+  /** -> {eintraege:[{sammlung,id,wert}], anzahl:{sammlung:n}, verworfen} oder {fehler} */
+  L.sicherungLesen = (text) => {
+    let j;
+    try { j = JSON.parse(text); } catch { return { fehler: 'Das ist keine gültige Sicherungsdatei.' }; }
+    if (!j || j.app !== 'nala' || typeof j.daten !== 'object' || !j.daten) return { fehler: 'Diese Datei stammt nicht aus der Nala-App.' };
+    if (!(j.version <= 1)) return { fehler: 'Die Sicherung kommt aus einer neueren Version der App.' };
+    const eintraege = [], anzahl = {};
+    let verworfen = 0;
+    for (const [s, docs] of Object.entries(j.daten)) {
+      if (!L.SCHEMA[s] || !docs || typeof docs !== 'object') { verworfen++; continue; }
+      for (const [id, roh] of Object.entries(docs)) {
+        const w = L.idGueltig(id) && (s !== 'profil' || id === 'nala') && (s !== 'tage' || L.datumGueltig(id)) ? L.pruefen(s, roh) : null;
+        if (!w) { verworfen++; continue; }
+        eintraege.push({ sammlung: s, id, wert: w }); anzahl[s] = (anzahl[s] || 0) + 1;
+      }
+    }
+    return eintraege.length ? { eintraege, anzahl, verworfen } : { fehler: 'In der Datei steckt kein lesbarer Eintrag.' };
+  };
+
+  if (typeof module !== 'undefined') module.exports = L;
+})();

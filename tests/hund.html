@@ -1,0 +1,4 @@
+<!DOCTYPE html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Nala 3D Test</title>
+<style>html,body{margin:0;height:100%;background:#1d6f6a}canvas{display:block;width:100%;height:100%}</style>
+<canvas id="c"></canvas><script src="../js/modell-daten.js"></script><script src="../js/hund3d.js"></script>
+<script>window.log=[];window.hund=Nala.hund3d.starten(document.getElementById('c'),{punkte:Nala.hund3d.zonen.map(z=>({id:z,zone:z})),beiPunkt:i=>log.push('punkt '+i),beiStreicheln:z=>log.push('streicheln '+z),beiBereit:()=>log.push('bereit')});</script></html>
