@@ -32,6 +32,13 @@ test('Pflege: Saison mit Pause', () => {
   assert.equal(L.saisonText(z), 'Mai bis Oktober'); const f = L.faelligkeiten({ pflege: [{ ...z, id: 'z', titel: 'Z' }] }, '2026-12-26')[0]; assert.equal(f.pause, true); assert.equal(f.status, 'spaeter');
   assert.equal(L.pruefen('pflege', { ...z, titel: 'Z', von: '13' }).von, undefined);
 });
+test('Pflege: Schutz wirkt auch in der Pause weiter', () => {
+  const z = { titel: 'Zecken- und Flohschutz', anzahl: 3, einheit: 'monate', von: '04', bis: '09', ab: '2027-04-01', verlauf: ['2027-06-10', '2027-09-10'] };
+  assert.deepEqual(L.schutz(z, '2027-11-05'), { bis: '2027-12-10', aktiv: true }); assert.equal(L.schutz(z, '2027-12-10').aktiv, true); assert.equal(L.schutz(z, '2027-12-11').aktiv, false); assert.equal(L.pflegeNaechste(z, '2027-11-05'), '2028-04-01');
+  assert.equal(L.schutz({ ...z, verlauf: [] }, '2027-11-05'), null); assert.equal(L.schutz({ ...z, schutz: 'nein' }, '2027-11-05'), null);
+  for (const [t, ja] of [['Zeckentablette', 1], ['Flöhe vorbeugen', 1], ['Nach Zecken absuchen', 0], ['Entwurmung oder Kotprobe', 0], ['Fell bürsten', 0]]) assert.equal(L.hatSchutz({ titel: t }), !!ja, t);
+  assert.equal(L.hatSchutz({ titel: 'Halsband', schutz: 'ja' }), true); assert.equal(L.pruefen('pflege', { ...z, schutz: 'ja' }).schutz, 'ja');
+});
 test('Pflege: Wiederholung', () => {
   const p = { anzahl: 1, einheit: 'monate', ab: '2027-01-31' };
   assert.equal(L.pflegeNaechste(p), '2027-02-28'); assert.equal(L.pflegeNaechste({ ...p, verlauf: ['2027-02-10', '2027-03-31'] }), '2027-04-30'); assert.equal(L.pflegeNaechste({ anzahl: 2, einheit: 'wochen', ab: '2026-12-26' }), '2027-01-09');

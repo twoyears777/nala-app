@@ -14,9 +14,10 @@
 
   const symbolVon = (f) => f.quelle === 'termine' ? N.art('termine', f.art)[1] : f.quelle === 'impfungen' ? 'spritze' : f.quelle === 'profil' ? 'kuchen' : f.zone ? N.art('zonen', f.zone)[1] : f.art === 'vorsorge' ? 'schild' : 'buerste';
   const wannText = (f, heute) => (f.pause && f.tage > 0 ? `Pause bis ${L.datumText(f.datum)}` : f.tage >= 0 ? L.relativ(f.datum, heute) : f.quelle === 'termine' ? `war ${L.relativ(f.datum, heute).replace(/^seit /, 'am ')}` : L.ueberfaelligText(f.tage, f.datum)) + (f.zeit ? `, ${f.zeit} Uhr` : '');
+  const schutzText = (f) => h`<span class="schutz ${f.schutz.aktiv ? 'gut' : f.pause ? '' : 'rot'}">${f.schutz.aktiv ? 'Schutz wirkt bis etwa' : 'Kein Schutz mehr seit'} ${L.datumText(f.schutz.bis)}</span>`;
   /** Eine faellige Sache als Zeile, ueberall gleich */
   N.faelligZeile = (f, heute, { abhaken = true } = {}) => U.zeile({
-    klasse: f.tage < 0 ? 'spaet' : f.tage === 0 ? 'jetzt' : '', symbol: symbolVon(f), titel: f.titel, unter: wannText(f, heute),
+    klasse: f.tage < 0 ? 'spaet' : f.tage === 0 ? 'jetzt' : '', symbol: symbolVon(f), titel: f.titel, unter: f.schutz ? h`${wannText(f, heute)}${schutzText(f)}` : wannText(f, heute),
     tu: f.quelle === 'profil' ? 'profilAuf' : f.quelle === 'termine' ? 'terminAuf' : 'aendern',
     daten: f.quelle === 'pflege' ? { typ: 'pflege', id: f.id } : f.quelle === 'impfungen' ? { typ: 'impfung', id: f.id } : { id: f.id },
     vorn: abhaken && f.quelle !== 'profil' ? h`<button type="button" class="abhaken" data-tu="erledigen" data-quelle="${f.quelle}" data-id="${f.id}" data-k="ab-${f.schluessel}" aria-label="${f.titel} erledigen">${N.symbol('haken')}</button>` : '',
@@ -109,8 +110,10 @@
       const { d, heute, faellig, gaben, jetztDran } = N.lage();
       const demnaechst = faellig.filter((f) => f.tage > 0 && f.tage <= 45).slice(0, 4);
       const s = schritte(d), zeigen = s.some((x) => !x[1]) && !N.merker.lesen('schritteWeg');
+      const schutz = faellig.filter((f) => f.schutz && f.tage > 0 && !demnaechst.includes(f)); // sonst steht es schon in einer der Listen
       return h`<div class="schnell" role="group" aria-label="Schnell eintragen">${SCHNELL.map(([typ, art, t, sy]) => h`<button type="button" ${typ ? h`data-tu="neu" data-typ="${typ}" ${art && h`data-art="${art}"`}` : h`data-tu="gehe" data-ziel="${art}"`} data-k="s-${typ}${art}">${N.symbol(sy)}<span>${t}</span></button>`)}</div>
       <section><h2>Heute</h2>${jetztDran.length || gaben.length ? h`<ul class="liste">${jetztDran.map((f) => N.faelligZeile(f, heute))}${gaben.map((g) => N.gabeZeile(g, heute, heute))}</ul>` : h`<p class="ruhig">${N.symbol('haken')} Heute steht nichts an.</p>`}</section>
+      ${schutz.length ? h`<ul class="liste">${schutz.map((f) => U.zeile({ symbol: 'schild', titel: f.titel, unter: schutzText(f), tu: 'aendern', daten: { typ: 'pflege', id: f.id } }))}</ul>` : ''}
       ${N.checkDa() ? h`<ul class="liste">${N.checkZeile()}</ul>` : ''}
       ${N.installHinweis()}
       ${zeigen ? h`<section><div class="kopfzeile"><h2>Erste Schritte</h2><button type="button" class="textknopf" data-tu="schritteWeg">Ausblenden</button></div><ul class="liste">${s.map(([t, fertig, sy, daten]) => fertig ? h`<li class="zeile fertig"><span class="zeilenknopf"><span class="zsym">${N.symbol('haken')}</span><span class="ztext"><b>${t}</b></span></span></li>` : U.zeile({ symbol: sy, titel: t, tu: daten ? 'neu' : 'vorlagen', daten: daten || {}, rechts: N.symbol('weiter') }))}</ul></section>` : ''}

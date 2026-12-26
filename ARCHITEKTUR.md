@@ -61,4 +61,4 @@ Ein Push auf `main` ist eine Veröffentlichung: GitHub Pages liefert die neuen D
 Der Schlüssel liegt nur als Supabase-Geheimnis `NALA_ANTHROPIC_API_KEY`. Fehlt er, meldet `lesen` `ki: false` und die App zeigt die Funktion nicht.
 
 ## Pflege nur in bestimmten Monaten
-Eine Pflege-Aufgabe kann `von` und `bis` haben (Monat '01' bis '12', auch über den Jahreswechsel). Außerhalb ist Pause: `L.pflegeNaechste(p, heute)` legt alles, was in die Pause fällt oder vor ihr liegen blieb, auf den Ersten des nächsten Startmonats. Ohne die Felder gilt die Aufgabe ganzjährig.
+Eine Pflege-Aufgabe kann `von` und `bis` haben (Monat '01' bis '12', auch über den Jahreswechsel). Außerhalb ist Pause: `L.pflegeNaechste(p, heute)` legt alles, was in die Pause fällt oder vor ihr liegen blieb, auf den Ersten des nächsten Startmonats. Ohne die Felder gilt die Aufgabe ganzjährig. `L.schutz` sagt unabhängig davon, bis wann die letzte Gabe wirkt (Abstand = Wirkdauer). Ob eine Aufgabe das anzeigt, steht in `schutz` ('ja'/'nein'), sonst entscheidet der Name (Zecken, Flöhe).

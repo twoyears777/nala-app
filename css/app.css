@@ -184,3 +184,5 @@ input::placeholder,textarea::placeholder{color:var(--leise);opacity:.75}input[ty
 .checklauf{display:flex;align-items:center;gap:14px}.checklauf i{flex:none;width:26px;height:26px;border-radius:50%;border:3px solid var(--linie);border-top-color:var(--akzent);animation:kreisel 1s linear infinite}
 @keyframes kreisel{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.checklauf i{animation:none}}
+/* Wirkdauer beim Zeckenschutz */
+.schutz{display:block}.schutz.gut{color:var(--gut)}.schutz.rot{color:var(--akzent)}

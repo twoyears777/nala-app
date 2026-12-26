@@ -17,3 +17,13 @@ test('Saison: neu, ändern, zurück auf ganzjährig, Vorlage', async () => {
   await s.evaluate(() => Nala.tu.vorlagen()); const v = s.locator('.auswahl li', { hasText: 'Zecken- und Flohschutz' }); assert.match(await v.textContent(), /Alle 3 Monate, März bis November\./);
   assert.deepEqual(s.fehler, []);
 });
+test('Schutz: Anzeige in Pause, abgelaufen, abschaltbar', async () => {
+  const N = H.neu(), tag = (n) => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); }, m = new Date().getMonth(), nr = (n) => String((m + n + 12) % 12 + 1).padStart(2, '0');
+  const z = { titel: 'Zeckenschutz', gruppe: 'vorsorge', anzahl: 90, einheit: 'tage', von: nr(-7), bis: nr(-2), ab: tag(-200), verlauf: [tag(-70)] };
+  N.setzen('pflege', 'z', z); N.setzen('pflege', 'w', { ...z, titel: 'Entwurmung' }); const s = await H.geraet(br, web, N, { b: 360 }), text = () => s.textContent('#ansicht'), zu = () => s.waitForSelector('.formular', { state: 'detached' });
+  assert.match(await text(), /ZeckenschutzSchutz wirkt bis etwa/); assert.doesNotMatch(await text(), /Entwurmung/); if (BILD) await s.screenshot({ path: BILD + '/schutz-start.png' });
+  await s.evaluate(() => { location.hash = 'gesundheit-pflege'; }); await s.waitForTimeout(150); assert.match(await text(), /ZeckenschutzPause bis .*Schutz wirkt bis etwa/); assert.equal(await s.locator('.schutz').count(), 1); if (BILD) await s.screenshot({ path: BILD + '/schutz-liste.png' });
+  await s.evaluate(() => Nala.formulare.pflege('w')); await s.locator('[data-feld=schutz] label').click(); await H.speichern(s); await zu(); assert.equal(await s.locator('.schutz').count(), 2, 'einschaltbar');
+  await s.evaluate(() => Nala.formulare.pflege('z')); assert.equal(await s.isChecked('#f-pflege-schutz'), true); await s.locator('[data-feld=schutz] label').click(); await H.speichern(s); await zu(); assert.equal(await s.locator('.schutz').count(), 1, 'abschaltbar');
+  N.setzen('pflege', 'z', { ...z, verlauf: [tag(-100)] }); await H.abgleich(s); await s.waitForTimeout(200); assert.match(await text(), /Kein Schutz mehr seit/); assert.ok(await s.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(s.fehler, []);
+});

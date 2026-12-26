@@ -159,7 +159,7 @@
   const monate = L.MONATE.map((m, i) => [L.MONATSNR[i], m]), SAISON = ['03', '11']; // Vorschlag: Hauptzeit der Zecken
   F.pflege = (id, v) => oeffne('pflege', 'pflege', 'Aufgabe', id, v, (alt) => ({
     neuTitel: 'Neue Pflege-Aufgabe', fokus: 'titel', standard: { gruppe: 'pflege', anzahl: 1, einheit: 'wochen', zone: '' },
-    ausAlt: (a) => ({ jahr: a && L.saison(a) ? 'saison' : 'ganz', von: a?.von || SAISON[0], bis: a?.bis || SAISON[1] }),
+    ausAlt: (a) => ({ schutz: !!a && L.hatSchutz(a), jahr: a && L.saison(a) ? 'saison' : 'ganz', von: a?.von || SAISON[0], bis: a?.bis || SAISON[1] }),
     felder: [
       { n: 'titel', l: 'Was ist zu tun?', t: 'text', pflicht: true, platz: 'z. B. Krallen kontrollieren' },
       { n: 'gruppe', l: 'Bereich', t: 'knoepfe', pflicht: true, optionen: [['pflege', 'Pflege', 'buerste'], ['vorsorge', 'Vorsorge', 'schild']] },
@@ -168,14 +168,15 @@
       { n: 'jahr', l: 'Wann im Jahr?', t: 'knoepfe', pflicht: true, optionen: [['ganz', 'Ganzjährig'], ['saison', 'Nur bestimmte Monate']] },
       { n: 'von', l: 'Von', t: 'wahl', pflicht: true, halb: true, wenn: (w) => w.jahr === 'saison', optionen: monate },
       { n: 'bis', l: 'Bis Ende', t: 'wahl', pflicht: true, halb: true, wenn: (w) => w.jahr === 'saison', optionen: monate, hilfe: 'Danach ist Pause bis zum nächsten Start.' },
+      alt && { n: 'schutz', l: 'Anzeigen, wie lange der Schutz wirkt', t: 'schalter', hilfe: 'Für Mittel wie den Zeckenschutz. Gerechnet wird ab der letzten Gabe mit dem Abstand oben. Wie lange dein Mittel wirklich wirkt, steht auf der Packung.' },
       alt && L.pflegeLetzte(alt)
         ? { n: 'letzte', l: 'Außerdem gemacht am', t: 'datum', hilfe: `Zuletzt am ${L.datumText(L.pflegeLetzte(alt))}. Ein Datum hier kommt zum Verlauf dazu. Entfernen kannst du einen Tag im Tagebuch.`, pruefe: nichtZukunft }
         : { n: 'letzte', l: 'Zuletzt gemacht', t: 'datum', hilfe: 'Leer lassen, wenn du es nicht weißt. Dann zählt die Zeit ab heute.', pruefe: nichtZukunft },
       { n: 'zone', l: 'Stelle an Nala', t: 'wahl', optionen: optionen('zonen'), hilfe: 'Dort leuchtet der Punkt am 3D-Modell, wenn es fällig ist.' },
       { n: 'mittel', l: 'Mittel oder Produkt', t: 'text' },
       { n: 'notiz', l: 'Notiz', t: 'lang' },
-    ],
-    umwandeln: ({ letzte, jahr, von, bis, ...o }, da) => ({ ...o, ...((jahr || (von && bis && 'saison')) === 'saison' ? { von: von || SAISON[0], bis: bis || SAISON[1] } : {}), verlauf: [...new Set([...(da?.verlauf || []), ...(letzte ? [letzte] : [])])].sort(), ab: da?.ab || heute() }),
+    ].filter(Boolean),
+    umwandeln: ({ letzte, jahr, von, bis, schutz, ...o }, da) => ({ ...o, schutz: typeof schutz === 'boolean' ? (schutz ? 'ja' : 'nein') : schutz, ...((jahr || (von && bis && 'saison')) === 'saison' ? { von: von || SAISON[0], bis: bis || SAISON[1] } : {}), verlauf: [...new Set([...(da?.verlauf || []), ...(letzte ? [letzte] : [])])].sort(), ab: da?.ab || heute() }),
   }));
 
   F.gewicht = (id, v) => {

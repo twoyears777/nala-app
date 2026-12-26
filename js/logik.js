@@ -117,7 +117,7 @@
     termine: { art: W('tierarzt', 'impfung', 'friseur', 'training', 'betreuung', 'sonstiges'), titel: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, ort: T(200), notiz: T(4000), erledigt: B, erledigtAm: D, ergebnis: T(4000), folgeId: T(120) },
     impfungen: { name: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, naechste: D, mittel: T(120), charge: T(60), praxis: T(120), notiz: T(2000) },
     medikamente: { name: { ...T(120), pflicht: 1 }, dosis: T(120), grund: T(200), start: { ...D, pflicht: 1 }, ende: D, alleTage: { ...Zahl(1, 365), ganz: 1 }, zeiten: { t: 'zeiten' }, pausiert: B, notiz: T(2000), frueher: { t: 'plaene' } },
-    pflege: { titel: { ...T(120), pflicht: 1 }, gruppe: W('vorsorge', 'pflege'), zone: { t: 'wahl', werte: L.ZONEN }, anzahl: { ...Zahl(1, 365), ganz: 1, pflicht: 1 }, einheit: { ...W(...L.EINHEITEN), pflicht: 1 }, ab: { ...D, pflicht: 1 }, von: W(...L.MONATSNR), bis: W(...L.MONATSNR), verlauf: { t: 'daten' }, mittel: T(120), notiz: T(2000) },
+    pflege: { titel: { ...T(120), pflicht: 1 }, gruppe: W('vorsorge', 'pflege'), zone: { t: 'wahl', werte: L.ZONEN }, anzahl: { ...Zahl(1, 365), ganz: 1, pflicht: 1 }, einheit: { ...W(...L.EINHEITEN), pflicht: 1 }, ab: { ...D, pflicht: 1 }, von: W(...L.MONATSNR), bis: W(...L.MONATSNR), schutz: W('ja', 'nein'), verlauf: { t: 'daten' }, mittel: T(120), notiz: T(2000) },
     gewicht: { datum: { ...D, pflicht: 1 }, kg: { ...Zahl(0.1, 150), pflicht: 1 }, notiz: T(500) },
     tagebuch: { art: { ...W('gassi', 'symptom', 'futter', 'verdauung', 'training', 'notiz'), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, titel: T(120), text: T(4000), minuten: Zahl(0, 1440), km: Zahl(0, 200), staerke: { ...Zahl(1, 3), ganz: 1 }, fotos: { t: 'ids' } },
     befunde: { art: { ...W('allergie', 'erkrankung', 'operation', 'sonstiges'), pflicht: 1 }, name: { ...T(160), pflicht: 1 }, seit: D, vorbei: B, notiz: T(4000) },
@@ -190,6 +190,15 @@
     const tag = !letzte && !L.inSaison(p, p.ab) ? saisonStart(p, p.ab) : L.inSaison(p, d) ? d : saisonStart(p, d), start = heute ? saisonStart(p, heute) : tag;
     return tag < start ? start : tag;
   };
+  /** Wirkt die Gabe eine Zeit lang nach? Ausdruecklich eingestellt, sonst am Namen erkannt (nicht bei "Zecken absuchen"). */
+  L.hatSchutz = (p) => (p.schutz ? p.schutz === 'ja' : /zecke|floh|flöh/i.test(p.titel || '') && !/such|kontroll|entfern|zange|prüf/i.test(p.titel));
+  /** Bis wann die letzte Gabe wirkt, unabhaengig von der Saison: {bis, aktiv}. Der Abstand gilt als Wirkdauer. */
+  L.schutz = (p, heute) => {
+    const letzte = L.hatSchutz(p) && (p.verlauf || []).filter((x) => x <= heute).at(-1);
+    if (!letzte) return null;
+    const bis = L.plusIntervall(letzte, p.anzahl, p.einheit);
+    return { bis, aktiv: heute <= bis };
+  };
   const gleich = (s) => (s || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
   const neuer = (a, b) => (a.datum === b.datum ? (a.erstellt || 0) - (b.erstellt || 0) : a.datum < b.datum ? -1 : 1);
   /** Je Impfung zaehlt nur der neueste Eintrag. */
@@ -207,7 +216,7 @@
     const dazu = (o) => { o.tage = L.tageBis(heute, o.datum); o.status = L.status(o.tage); o.schluessel = `${o.quelle}-${o.id}`; l.push(o); };
     for (const t of d.termine || []) if (!t.erledigt) dazu({ quelle: 'termine', id: t.id, titel: t.titel, datum: t.datum, zeit: t.zeit, ort: t.ort, art: t.art || 'sonstiges', zone: null });
     for (const i of L.aktuelleImpfungen(d.impfungen || [])) if (i.naechste) dazu({ quelle: 'impfungen', id: i.id, titel: `Impfung: ${i.name}`, datum: i.naechste, art: 'impfung', zone: 'nacken' });
-    for (const p of d.pflege || []) dazu({ quelle: 'pflege', id: p.id, titel: p.titel, datum: L.pflegeNaechste(p, heute), art: p.gruppe || 'pflege', zone: p.zone || null, pause: !L.inSaison(p, heute) });
+    for (const p of d.pflege || []) dazu({ quelle: 'pflege', id: p.id, titel: p.titel, datum: L.pflegeNaechste(p, heute), art: p.gruppe || 'pflege', zone: p.zone || null, pause: !L.inSaison(p, heute), schutz: L.schutz(p, heute) });
     const g = d.profil && L.geburtstag(d.profil.geburtstag, heute);
     if (g && !d.profil.ungefaehr) dazu({ quelle: 'profil', id: 'nala', titel: `${d.profil.name || 'Nala'} wird ${g.wird}`, datum: g.datum, art: 'geburtstag', zone: null });
     return l.sort((a, b) => a.datum.localeCompare(b.datum) || (a.zeit || '99').localeCompare(b.zeit || '99') || a.titel.localeCompare(b.titel, 'de'));
