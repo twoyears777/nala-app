@@ -25,6 +25,7 @@
     netz: 'Keine Verbindung zum Server. Bitte Internet prüfen und noch einmal versuchen.', zeit: 'Der Server antwortet nicht. Bitte später noch einmal versuchen.', server: 'Auf dem Server ist etwas schiefgegangen. Bitte später noch einmal versuchen.',
     voll: 'Der Speicher auf dem Server ist voll. Lösche alte Fotos oder Dokumente.', zu_gross: 'Das ist zu groß zum Speichern.', typ: 'Möglich sind Fotos (JPEG, PNG, WebP, GIF) und PDF-Dateien.', ungueltig: 'Der Server hat diese Angaben nicht angenommen.',
     zu_oft: 'Zu viele Versuche. Bitte 15 Minuten warten und dann noch einmal versuchen.', abgemeldet: 'Du bist abgemeldet. Bitte melde dich neu an.', kennwort_laenge: 'Das Kennwort muss 10 bis 72 Zeichen haben.', nicht_eingerichtet: 'Die App ist noch nicht eingerichtet.', falsch: 'Das stimmt nicht.',
+    ki_aus: 'Der Nala-Check ist noch nicht freigeschaltet.', ki_grenze: 'Für heute oder diesen Monat sind genug Checks gemacht. Bitte später noch einmal versuchen.',
   };
   const mitText = (code) => new Speicherfehler(TEXTE[code] || TEXTE.server, code);
 
@@ -163,12 +164,15 @@
   // ---------- Abgleich ----------
   let lage = null, laufend = null, nochmal = false, fehlversuche = 0, wiederUhr = 0, besetztSeit = 0; // lage: null | netz | zeit | server | voll
   const holen = async (mit) => {
-    const r = await ruf('lesen', { seit: wissen('stand', 0) }), schritte = [];
+    // Kennt diese Fassung mehr Sammlungen als die vorige, einmal alles neu holen: die alte hat Unbekanntes uebersprungen
+    const form = L.SAMMLUNGEN.length, r = await ruf('lesen', { seit: wissen('form') === form ? wissen('stand', 0) : 0 }), schritte = [];
     for (const e of r.eintraege) {
       const k = schluessel(e); if (!L.SCHEMA[e.sammlung] || (M.kopie.get(k)?.fassung || 0) > e.fassung) continue;
       schritte.push(e.wert ? ['kopie', 'put', { k, wert: e.wert, fassung: e.fassung }] : ['kopie', 'delete', k]);
     }
-    if (r.stand !== wissen('stand')) await buchen([...schritte, ['wissen', 'put', { k: 'stand', w: r.stand }]], () => sitzung() === mit);
+    const neu = { stand: r.stand, ki: r.ki === true, form };
+    for (const [k, w] of Object.entries(neu)) if (wissen(k) !== w) schritte.push(['wissen', 'put', { k, w }]);
+    if (schritte.length) await buchen(schritte, () => sitzung() === mit);
   };
   const ablehnen = (a, grund, mit) => buchen([['schlange', 'delete', a.nr], ['abgelehnt', 'add', { sammlung: a.sammlung, id: a.id, wert: a.wert, mischen: a.mischen, grund, am: Date.now() }]], () => sitzung() === mit);
   const senden = async (mit) => {
@@ -245,6 +249,16 @@
     if (lage === 'netz' || !navigator.onLine) return { art: 'offline', text: offen ? `Offline, wird später gesichert${rest}` : 'Offline', offen };
     if (lage) return { art: 'offline', text: offen ? `Server antwortet nicht, wird später gesichert${rest}` : 'Server antwortet gerade nicht', offen };
     return offen ? { art: 'sichert', text: `Wird gesichert${rest}`, offen } : { art: 'gesichert', text: 'Gesichert', offen };
+  };
+  /** Nala-Check: gibt es ihn auf dem Server, und einen neuen starten. Das Ergebnis kommt als Eintrag in "bewertungen". */
+  S.ki = () => wissen('ki') === true;
+  S.bewerten = async (fotos, frage) => {
+    if (!navigator.onLine) throw new Speicherfehler('Für den Nala-Check brauchst du Internet.', 'netz');
+    await abgleichen(); // der Server soll den neuesten Stand kennen
+    if (M.schlange.size) throw new Speicherfehler('Deine letzten Einträge sind noch nicht gesichert. Bitte gleich noch einmal versuchen.');
+    const { id } = await ruf('bewerten', { fotos, frage: frage || undefined }, { zeit: 30000 });
+    await abgleichen(); await abgleichen();
+    return id;
   };
   S.abgelehnt = () => [...M.abgelehnt.values()];
   /** Abgelehnte Aenderung noch einmal schicken oder verwerfen */
@@ -333,7 +347,7 @@
     try { halt(); await hinauf(url, b, signal, fortschritt); } catch (e) { S.dateiWeg(id); throw e; }
     return { id, typ: b.type };
   };
-  const dateiBenutzt = (id) => { const d = S.daten(); return d.profil.fotoId === id || d.dokumente.some((x) => x.dateiId === id) || d.tagebuch.some((x) => x.fotos?.includes(id)); };
+  const dateiBenutzt = (id) => { const d = S.daten(); return d.profil.fotoId === id || d.dokumente.some((x) => x.dateiId === id) || [...d.tagebuch, ...d.bewertungen].some((x) => x.fotos?.includes(id)); };
   /** Datei loeschen, sobald der Abgleich steht und kein Eintrag sie mehr benutzt. */
   S.dateiWeg = async (id) => {
     if (!id || dateiBenutzt(id)) return;

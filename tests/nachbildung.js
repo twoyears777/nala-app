@@ -1,7 +1,7 @@
 /* Nachbildung des Servers (server/nala/index.ts und server/schema.sql) im Speicher, mit einstellbaren Stoerungen.
    tests/server.test.js prueft dieselben Zusagen wahlweise hier oder am echten Server, damit beide nicht auseinanderlaufen. */
 const { randomBytes } = require('crypto');
-const SAMMLUNGEN = ['profil', 'termine', 'impfungen', 'medikamente', 'pflege', 'gewicht', 'befunde', 'tagebuch', 'ausgaben', 'kontakte', 'dokumente', 'tage'];
+const SAMMLUNGEN = ['profil', 'termine', 'impfungen', 'medikamente', 'pflege', 'gewicht', 'befunde', 'tagebuch', 'ausgaben', 'kontakte', 'dokumente', 'tage', 'bewertungen'];
 const TYPEN = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf'];
 class Abbruch extends Error { constructor(code, status = 400) { super(code); this.code = code; this.status = status; } }
 exports.HOST = 'https://ooyidrnrxhbxlfohvxrm.supabase.co';
@@ -9,7 +9,7 @@ exports.ADRESSE = exports.HOST + '/functions/v1/nala';
 exports.neu = ({ kennwort = 'ein gutes kennwort', code = null } = {}) => {
   const N = { kennwort, code, sitzungen: new Set(), eintraege: new Map(), dateien: new Map(), geloescht: [], fassung: 0, versuche: 0, protokoll: [], urlFassung: 1 };
   /* Stoerung: fn({tu, a}) -> undefined | {status, fehler} | 'netz' | 'haengt' | {nachher: ...} (erst ausfuehren, dann stoeren) */
-  N.stoerung = null;
+  N.stoerung = null; N.ki = false; N.kiAntwort = null; N.kiDauer = 300; // kiAntwort: null = Auswertung scheitert
   const neuerSchluessel = () => randomBytes(32).toString('hex');
   const text = (v, max) => { if (typeof v !== 'string' || !v || v.length > max) throw new Abbruch('ungueltig'); return v; };
   const oeffnen = () => { const s = neuerSchluessel(); N.sitzungen.add(s); return { sitzung: s }; };
@@ -27,7 +27,7 @@ exports.neu = ({ kennwort = 'ein gutes kennwort', code = null } = {}) => {
     switch (a.tu) {
       case 'abmelden': N.sitzungen.delete(sitzung); return { ok: true };
       case 'kennwort': text(a.alt, 200); text(a.neu, 200); gebremst(); laenge(a.neu); if (a.alt !== N.kennwort) falsch(); N.kennwort = a.neu; N.sitzungen = new Set([sitzung]); return { ok: true };
-      case 'lesen': { const seit = a.seit ?? 0; if (!Number.isSafeInteger(seit) || seit < 0) throw new Abbruch('ungueltig'); const e = [...N.eintraege.values()].filter((x) => x.fassung > seit).sort((x, y) => x.fassung - y.fassung); return { stand: Math.max(seit, ...e.map((x) => x.fassung)), eintraege: e }; }
+      case 'lesen': { const seit = a.seit ?? 0; if (!Number.isSafeInteger(seit) || seit < 0) throw new Abbruch('ungueltig'); const e = [...N.eintraege.values()].filter((x) => x.fassung > seit).sort((x, y) => x.fassung - y.fassung); return { stand: Math.max(seit, ...e.map((x) => x.fassung)), eintraege: e, ki: N.ki }; }
       case 'schreiben': {
         const l = a.aenderungen; if (!Array.isArray(l) || !l.length || l.length > 200) throw new Abbruch('ungueltig');
         const neu = new Map(N.eintraege), ergebnis = [];
@@ -37,6 +37,15 @@ exports.neu = ({ kennwort = 'ein gutes kennwort', code = null } = {}) => {
           neu.set(k, { sammlung: x.sammlung, id: x.id, wert: JSON.parse(JSON.stringify(wert ?? null)), fassung: ++N.fassung }); ergebnis.push({ sammlung: x.sammlung, id: x.id, fassung: N.fassung });
         }
         N.eintraege = neu; return { ergebnis };
+      }
+      case 'bewerten': {
+        if (!Array.isArray(a.fotos) || a.fotos.length > 4 || !a.fotos.every((i) => /^[0-9a-f]{32}$/.test(i))) throw new Abbruch('ungueltig');
+        if (!N.ki) throw new Abbruch('ki_aus', 503);
+        if ((N.kiZahl = (N.kiZahl || 0) + 1) > 5) throw new Abbruch('ki_grenze', 429);
+        const id = 'ki' + neuerSchluessel().slice(0, 20), grund = { status: 'laeuft', am: new Date().toISOString(), fotos: a.fotos, frage: a.frage || '', erstellt: Date.now() };
+        N.setzen('bewertungen', id, grund);
+        setTimeout(() => { if (N.wert('bewertungen', id)) N.setzen('bewertungen', id, N.kiAntwort ? { ...grund, ...N.kiAntwort, status: 'fertig' } : { ...grund, status: 'fehler' }); }, N.kiDauer);
+        return { id };
       }
       case 'datei-hoch': { if (!TYPEN.includes(text(a.typ, 40))) throw new Abbruch('typ'); if (!(a.groesse >= 1 && a.groesse <= 20 * 1024 * 1024)) throw new Abbruch('zu_gross', 413); const id = neuerSchluessel().slice(0, 32); N.dateien.set(id, { typ: a.typ, da: false }); return { id, url: `${exports.HOST}/storage/v1/object/upload/sign/nala/${id}?token=x` }; }
       case 'datei-urls': if (!Array.isArray(a.ids) || !a.ids.length || a.ids.length > 200 || !a.ids.every((i) => /^[0-9a-f]{32}$/.test(i))) throw new Abbruch('ungueltig'); return { urls: Object.fromEntries(a.ids.filter((i) => N.dateien.get(i)?.da).map((i) => [i, `${exports.HOST}/storage/v1/object/sign/nala/${i}?token=${N.urlFassung}`])) };

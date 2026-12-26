@@ -97,10 +97,10 @@
   };
 
   N.ansichten.gesundheit = {
-    titel: 'Gesundheit', teile: TEILE.map((t) => t[0]),
+    titel: 'Gesundheit', teile: [...TEILE.map((t) => t[0]), 'check'],
     zeichnen(teil) {
       const { d, heute, faellig } = N.lage(), t = teil || 'pflege';
-      return h`<nav class="reiter scroll" aria-label="Bereiche">${TEILE.map(([id, n]) => h`<a href="#gesundheit-${id}" data-k="r-${id}" ${id === t ? h`aria-current="true"` : ''}>${n}</a>`)}</nav>${{ impfungen, medikamente, pflege, gewicht, befunde }[t](d, heute, faellig)}`;
+      return h`<nav class="reiter scroll" aria-label="Bereiche">${[...TEILE, ...(N.checkDa() ? [['check', 'Nala-Check']] : [])].map(([id, n]) => h`<a href="#gesundheit-${id}" data-k="r-${id}" ${id === t ? h`aria-current="true"` : ''}>${n}</a>`)}</nav>${{ impfungen, medikamente, pflege, gewicht, befunde, check: N.checkAnsicht }[t](d, heute, faellig)}`;
     },
     danach() {
       groesse.disconnect();

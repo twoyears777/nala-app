@@ -19,7 +19,7 @@ create table public.nala_sitzungen (
 create table public.nala_versuche (zeit timestamptz not null default now());
 
 create table public.nala_eintraege (
-  sammlung text not null check (sammlung in ('profil','termine','impfungen','medikamente','pflege','gewicht','befunde','tagebuch','ausgaben','kontakte','dokumente','tage')),
+  sammlung text not null check (sammlung in ('profil','termine','impfungen','medikamente','pflege','gewicht','befunde','tagebuch','ausgaben','kontakte','dokumente','tage','bewertungen')),
   id text not null check (id ~ '^[A-Za-z0-9_-]{1,120}$'),
   wert jsonb check (wert is null or (jsonb_typeof(wert) = 'object' and pg_column_size(wert) < 200000)), -- null = geloescht
   fassung bigint not null,
@@ -141,3 +141,8 @@ end $$;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('nala', 'nala', false, 20971520, array['image/jpeg','image/png','image/webp','image/gif','application/pdf']);
+
+-- Nala-Check (KI): je Anfrage eine Zeile, fuer die Kostenbremse
+create table public.nala_ki (id text primary key, zeit timestamptz not null default now(), modell text, eingabe int, ausgabe int);
+alter table public.nala_ki enable row level security;
+revoke all on public.nala_ki from public, anon, authenticated;

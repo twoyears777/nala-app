@@ -125,9 +125,12 @@
     ausgaben: { datum: { ...D, pflicht: 1 }, betrag: { ...Zahl(0.01, 100000), pflicht: 1 }, kategorie: { ...W('tierarzt', 'futter', 'pflege', 'zubehoer', 'versicherung', 'betreuung', 'sonstiges'), pflicht: 1 }, titel: T(160) },
     dokumente: { titel: { ...T(160), pflicht: 1 }, kategorie: W('foto', 'ausweis', 'befund', 'versicherung', 'rechnung', 'sonstiges'), datum: { ...D, pflicht: 1 }, dateiId: T(200), typ: T(80), notiz: T(2000) },
     tage: { gaben: { t: 'gaben' } },
+    bewertungen: { status: { ...W('laeuft', 'fertig', 'fehler'), pflicht: 1 }, am: { ...T(40), pflicht: 1 }, fotos: { t: 'ids' }, frage: T(500), gesamt: W('gut', 'beobachten', 'tierarzt', 'dringend'), kurz: T(1200), bereiche: { t: 'bereiche' }, tun: { t: 'saetze' }, grenzen: T(1000) },
   };
   L.SAMMLUNGEN = Object.keys(L.SCHEMA);
   L.MAX_FOTOS = 20;
+  /** Stand eines Nala-Checks. Der Server hat hoechstens 150 s, danach kommt nichts mehr. */
+  L.checkStand = (b, jetzt = Date.now()) => (b.status === 'laeuft' && !(jetzt - Date.parse(b.am) < 240000) ? 'fehler' : b.status);
   const MAX_VERLAUF = 5000; // bei taeglicher Pflege ueber 13 Jahre
   const wert = (f, v) => {
     if (v === null || v === undefined || v === '') return undefined;
@@ -141,6 +144,8 @@
       case 'zeiten': return Array.isArray(v) ? [...new Set(v.filter(L.zeitGueltig))].sort().slice(0, 12) : undefined;
       case 'daten': return Array.isArray(v) ? [...new Set(v.filter(L.datumGueltig))].sort().slice(-MAX_VERLAUF) : undefined;
       case 'ids': return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && /^[\w.~:@+-]{1,200}$/.test(x)).slice(0, L.MAX_FOTOS) : undefined;
+      case 'saetze': return Array.isArray(v) ? v.filter((x) => typeof x === 'string' && x.trim()).slice(0, 8).map((x) => x.slice(0, 400)) : undefined;
+      case 'bereiche': return Array.isArray(v) ? v.filter((x) => x && typeof x.name === 'string' && typeof x.text === 'string').slice(0, 14).map((x) => ({ name: x.name.slice(0, 60), urteil: ['gut', 'beobachten', 'auffaellig'].includes(x.urteil) ? x.urteil : 'unklar', text: x.text.slice(0, 1000) })) : undefined;
       case 'plaene': return Array.isArray(v) ? v.slice(-60).map((x) => {
         if (!x || !L.datumGueltig(x.bis) || !L.datumGueltig(x.start)) return null;
         const n = Number.isInteger(x.alleTage) && x.alleTage >= 1 && x.alleTage <= 365 ? x.alleTage : 1;

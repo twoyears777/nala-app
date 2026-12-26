@@ -9,7 +9,7 @@ test('sw.js passt zu den Dateien, nichts Fremdes, nichts von claude.ai', () => {
   execFileSync('node', [path.join(WURZEL, 'werkzeug/fassung.js'), '--pruefen']);
   const js = fs.readdirSync(path.join(WURZEL, 'js'), { recursive: true }).filter((f) => f.endsWith('.js') && !f.includes('modell-daten'));
   const html = lies('index.html'), alles = html + lies('css/app.css') + js.map((f) => lies('js/' + f)).join('');
-  assert.ok(!/claude|_blob|googleapis|gstatic/i.test(alles));
+  assert.ok(!/claude\.ai|claude\.\w+\(|claude-share|claude:|_blob|googleapis|gstatic|anthropic\.com|sk-ant/i.test(alles));
   assert.match(html, /noindex/); assert.match(html, /viewport-fit=cover/);
   assert.match(html, /connect-src https:\/\/ooyidrnrxhbxlfohvxrm\.supabase\.co;/); assert.ok(!/script-src[^;]*unsafe/.test(html));
   const m = JSON.parse(lies('manifest.webmanifest'));

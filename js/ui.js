@@ -148,7 +148,7 @@
       case 'datei': case 'fotos': {
         const ids = f.t === 'fotos' ? w[f.n] || [] : v ? [v] : [];
         innen = h`<div class="dateifeld"><span class="feldname">${f.l} <i>freiwillig</i></span>${ids.map((d) => h`<span class="anhang">${f.t === 'fotos' || String(w.typ || f.bild || '').startsWith('image') ? N.bild(d, 'Ausgewähltes Foto') : N.symbol('datei')}<button type="button" class="rund klein" data-datei-weg="${f.n}" data-datei="${d}" aria-label="Datei entfernen">${N.symbol('zu')}</button></span>`)}
-          ${f.t === 'fotos' && ids.length >= L.MAX_FOTOS ? h`<small>Mehr als ${L.MAX_FOTOS} Fotos passen nicht in einen Eintrag.</small>` : h`<label class="knopf" for="${id}">${N.symbol('bild')} ${f.t === 'fotos' ? 'Fotos hinzufügen' : ids.length ? 'Ersetzen' : 'Auswählen'}</label><input class="unsichtbar" type="file" id="${id}" data-dateifeld="${f.n}" accept="${f.nur || 'image/*'}" ${f.t === 'fotos' ? h`multiple` : ''}>`}</div>`; break;
+          ${f.t === 'fotos' && ids.length >= (f.max || L.MAX_FOTOS) ? h`<small>Mehr als ${f.max || L.MAX_FOTOS} Fotos passen nicht hinein.</small>` : h`<label class="knopf" for="${id}">${N.symbol('bild')} ${f.t === 'fotos' ? 'Fotos hinzufügen' : ids.length ? 'Ersetzen' : 'Auswählen'}</label><input class="unsichtbar" type="file" id="${id}" data-dateifeld="${f.n}" accept="${f.nur || 'image/*'}" ${f.t === 'fotos' ? h`multiple` : ''}>`}</div>`; break;
       }
       default: innen = h`${name}<span class="eingabe"><input type="${typ}" id="${id}" name="${f.n}" value="${f.t === 'zahl' && typeof v === 'number' ? (f.geld ? v.toFixed(2) : String(v)).replace('.', ',') : v}" placeholder="${f.platz || ''}" ${f.t === 'zahl' ? h`inputmode="decimal"` : f.t === 'tel' ? h`inputmode="tel"` : ''} autocomplete="off" ${merk}>${f.einheit && h`<b>${f.einheit}</b>`}</span>`;
     }
@@ -231,7 +231,8 @@
       if (!n) return;
       const f = o.felder.find((x) => x.n === n); let dateien = [...e.target.files];
       if (!dateien.length || laedt) return;
-      if (f.t === 'fotos' && (w[n] || []).length + dateien.length > L.MAX_FOTOS) { dateien = dateien.slice(0, L.MAX_FOTOS - (w[n] || []).length); U.meldung(`Höchstens ${L.MAX_FOTOS} Fotos je Eintrag. Es kommen nur die ersten ${dateien.length} dazu.`); }
+      const max = f.max || L.MAX_FOTOS;
+      if (f.t === 'fotos' && (w[n] || []).length + dateien.length > max) { dateien = dateien.slice(0, max - (w[n] || []).length); U.meldung(`Höchstens ${max} Fotos je Eintrag. Es kommen nur die ersten ${dateien.length} dazu.`); }
       const halt = (laedt = new AbortController());
       const p = document.createElement('p'); p.className = 'ladezeile'; p.setAttribute('role', 'status');
       N.fuelle(p, h`<span>Lädt hoch …</span><button type="button" class="textknopf">Abbrechen</button>`);
@@ -292,7 +293,7 @@
         aus[f.n] = v;
       }
       if (erster) { erster.focus(); return; }
-      laeuft = true; knopfText('Speichert …');
+      laeuft = true; knopfText(o.arbeit || 'Speichert …');
       const geaendert = Object.fromEntries(Object.entries(aus).filter(([k, v]) => !gleich(v, zustand.urspr[k])));
       try {
         await o.speichern(aus, geaendert, alsNeu);

@@ -55,3 +55,7 @@ Fehler: `{fehler}` mit 400 ungueltig / typ / kennwort_laenge / nicht_eingerichte
 
 ## Updates
 Ein Push auf `main` ist eine Veröffentlichung: GitHub Pages liefert die neuen Dateien nach etwa ein bis zehn Minuten aus, die App lädt sie im Hintergrund und übernimmt sie still beim nächsten Start oder sobald sie in den Hintergrund geht (`dienstStarten` in js/app.js), nie bei offener Eingabe. Vorher immer `node werkzeug/fassung.js` und alle Tests. Weil Geräte eine Zeit lang noch die alte Fassung haben, müssen Server und Datenformat immer auch mit der vorherigen Fassung funktionieren.
+
+## Nala-Check (KI)
+`js/ansichten/check.js` startet mit `{tu:'bewerten', fotos:[höchstens 4 Datei-Kennungen], frage?}` -> `{id}` eine Auswertung. `server/nala/ki.ts` schickt Fotos und Gesundheitsdaten (ohne Chipnummer, Halter, Kontakte, Ausgaben, Orte, Dokumente) an Claude und schreibt das Ergebnis als Eintrag in die Sammlung `bewertungen` (`status`: laeuft, fertig, fehler). Es kommt über den normalen Abgleich an, auch wenn die App zwischendurch zu war. Fehler: 503 ki_aus, 429 ki_grenze (höchstens 5 am Tag, 40 im Monat, gezählt in `nala_ki`).
+Der Schlüssel liegt nur als Supabase-Geheimnis `NALA_ANTHROPIC_API_KEY`. Fehlt er, meldet `lesen` `ki: false` und die App zeigt die Funktion nicht.

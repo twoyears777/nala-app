@@ -176,3 +176,11 @@ input::placeholder,textarea::placeholder{color:var(--leise);opacity:.75}input[ty
 @media(max-height:560px) and (max-width:899px){#buehne{min-height:300px;height:88svh}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}
 @media(max-width:380px){.schnell button{gap:6px;font-size:13px}.schnell .sym{width:40px;height:40px;padding:10px}}
+/* Nala-Check */
+.checkkopf{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 16px;border-radius:16px;background:var(--flaeche);font:700 20px/1.25 var(--titel)}.checkkopf .sym{flex:none;width:26px;height:26px}
+.checkkopf.gut{color:var(--gut)}.checkkopf.bald{background:var(--zart);color:var(--akzent)}.checkkopf.rot{background:var(--akzent);color:var(--aufakzent)}
+.checktun{list-style:decimal;margin:0;padding-left:22px}.checktun li{padding:4px 0}
+.checkliste{list-style:none;margin:0;padding:0}.checkliste li{padding:12px 0;border-bottom:1px solid var(--linie)}.checkliste li>div{display:flex;justify-content:space-between;align-items:center;gap:12px}.checkliste p{margin:4px 0 0}
+.checklauf{display:flex;align-items:center;gap:14px}.checklauf i{flex:none;width:26px;height:26px;border-radius:50%;border:3px solid var(--linie);border-top-color:var(--akzent);animation:kreisel 1s linear infinite}
+@keyframes kreisel{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.checklauf i{animation:none}}

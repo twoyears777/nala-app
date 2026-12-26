@@ -1,6 +1,8 @@
 // Edge-Funktion der Nala-App: einziger Weg zu den Daten. Prueft die Sitzung selbst (eigene Anmeldung, getrennt vom Rest des Projekts).
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { einschaetzen, KI_AN } from "./ki.ts";
 
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const KOPF = {
   "Access-Control-Allow-Origin": "*", // kein Cookie im Spiel: Zugriff gibt nur der Sitzungsschluessel
@@ -62,7 +64,7 @@ async function bearbeiten(req: Request) {
     case "lesen": {
       const seit = Number(a.seit ?? 0);
       if (!Number.isSafeInteger(seit) || seit < 0) throw new Abbruch("ungueltig");
-      return antwort(await ruf("nala_lesen", { p_seit: seit }));
+      return antwort({ ...(await ruf("nala_lesen", { p_seit: seit })), ki: KI_AN });
     }
     case "schreiben": {
       const l = a.aenderungen;
@@ -97,6 +99,35 @@ async function bearbeiten(req: Request) {
       if (r.error) throw r.error;
       await db.from("nala_dateien").delete().eq("id", id);
       return antwort({ ok: true });
+    }
+    case "bewerten": {
+      const fotos = a.fotos ?? [], frage = a.frage ? text(a.frage, 500) : "";
+      if (!Array.isArray(fotos) || fotos.length > 4 || !fotos.every((i) => /^[0-9a-f]{32}$/.test(i))) throw new Abbruch("ungueltig");
+      if (!KI_AN) throw new Abbruch("ki_aus", 503);
+      // Bremse gegen Kosten: hoechstens 5 am Tag und 40 im Monat
+      const seit = (tage: number) => new Date(Date.now() - tage * 864e5).toISOString();
+      const zahl = async (tage: number) => { const { count, error } = await db.from("nala_ki").select("*", { count: "exact", head: true }).gte("zeit", seit(tage)); if (error) throw error; return count ?? 0; };
+      const [tag, monat] = await Promise.all([zahl(1), zahl(30)]);
+      if (tag >= 5 || monat >= 40) throw new Abbruch("ki_grenze", 429);
+      const id = "ki" + neuerSchluessel().slice(0, 20), grund = { status: "laeuft", am: new Date().toISOString(), fotos, frage, erstellt: Date.now() };
+      const buch = await db.from("nala_ki").insert({ id });
+      if (buch.error) throw buch.error;
+      await ruf("nala_schreiben", { p: [{ sammlung: "bewertungen", id, wert: grund }] });
+      // Laeuft weiter, auch wenn die App geschlossen wird. Das Ergebnis kommt ueber den normalen Abgleich.
+      EdgeRuntime.waitUntil((async () => {
+        let wert: Record<string, unknown>;
+        try {
+          const { ergebnis, verbrauch } = await einschaetzen(db, id, fotos, frage);
+          wert = { ...grund, ...ergebnis, status: "fertig" };
+          await db.from("nala_ki").update(verbrauch).eq("id", id);
+        } catch (e) {
+          console.error("KI", e instanceof Error ? e.name + ": " + e.message : e);
+          wert = { ...grund, status: "fehler" };
+        }
+        const { data } = await db.from("nala_eintraege").select("wert").eq("sammlung", "bewertungen").eq("id", id).single();
+        if (data?.wert) await ruf("nala_schreiben", { p: [{ sammlung: "bewertungen", id, wert }] }); // inzwischen geloescht: nicht wiederbeleben
+      })());
+      return antwort({ id });
     }
   }
   throw new Abbruch("ungueltig");
