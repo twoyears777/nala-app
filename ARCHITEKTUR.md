@@ -66,3 +66,7 @@ Der Schlüssel liegt nur als Supabase-Geheimnis `NALA_ANTHROPIC_API_KEY`. Fehlt 
 
 ## Pflege nur in bestimmten Monaten
 Eine Pflege-Aufgabe kann `von` und `bis` haben (Monat '01' bis '12', auch über den Jahreswechsel). Außerhalb ist Pause: `L.pflegeNaechste(p, heute)` legt alles, was in die Pause fällt oder vor ihr liegen blieb, auf den Ersten des nächsten Startmonats. Ohne die Felder gilt die Aufgabe ganzjährig. `L.schutz` sagt unabhängig davon, bis wann die letzte Gabe wirkt (Abstand = Wirkdauer). Ob eine Aufgabe das anzeigt, steht in `schutz` ('ja'/'nein'), sonst entscheidet der Name (Zecke oder Floh zusammen mit Schutz, Mittel, Halsband, Tablette und Ähnlichem).
+
+## Impfstoffe erkennen
+
+`L.impfstoff(text)` erkennt Aufkleber-Kürzel und Markennamen (z. B. `Nobivac SHPPi + L4`) ohne Netz und ohne KI. Beim Neueintragen entsteht je Teil mit eigenem üblichem Abstand ein eigener Eintrag (Staupe/Hepatitis/Parvovirose 3 Jahre, sonst 1 Jahr, Tollwut ohne Vorschlag); das Datum ist nur ein Vorschlag, der Impfpass geht vor. `L.aktuelleImpfungen` lässt einen Eintrag erst weg, wenn neuere alles darin abdecken. Das Datenformat ist unverändert.

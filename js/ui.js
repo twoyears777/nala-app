@@ -131,8 +131,10 @@
   }, true);
 
   // ---------- Formulare ----------
-  /* Feld: {n, l, t:'text|lang|datum|zeit|zahl|wahl|knoepfe|schalter|zeiten|datei|fotos', pflicht, platz, hilfe, einheit, optionen:[[wert,text]], vorschlaege:[...], wenn:(w)=>bool, schnell:[[text,(w)=>wert]]} */
+  /* Feld: {n, l, t:'text|lang|datum|zeit|zahl|wahl|knoepfe|schalter|zeiten|datei|fotos', pflicht, platz, hilfe, einheit, optionen:[[wert,text]], danach:(w)=>({feld: wert}) fuer Felder, die folgen; l darf (w)=>Text sein; t:'info' mit inhalt:(w)=>html zeigt nur an, vorschlaege:[...], wenn:(w)=>bool, schnell:[[text,(w)=>wert]]} */
   const feldHtml = (f, w, praefix) => {
+    if (f.t === 'info') { const x = f.inhalt(w); return h`<div class="feld info" data-feld="${f.n}" role="status" ${x ? '' : h`hidden`}>${x}</div>`; }
+    if (typeof f.l === 'function') f = { ...f, l: f.l(w) };
     const id = `${praefix}-${f.n}`, v = w[f.n] ?? '';
     const hilfe = f.hilfe && h`<small id="${id}-h">${f.hilfe}</small>`;
     const merk = h`aria-describedby="${f.hilfe ? `${id}-h ` : ''}${id}-f"`;
@@ -218,6 +220,7 @@
       const p = document.getElementById(`${praefix}-${n}-f`); p.textContent = text; p.hidden = false;
       const e = $('input,select,textarea', p.parentElement) || $('button', p.parentElement); e?.setAttribute('aria-invalid', 'true'); return e;
     };
+    const folgen = (n) => { const neu = o.felder.find((x) => x.n === n)?.danach?.(w) || {}; for (const [k, v] of Object.entries(neu)) { w[k] = v; zeichnen(k); } };
     form.addEventListener('input', (e) => {
       const el = e.target;
       if (el.type === 'file') return;
@@ -228,8 +231,7 @@
       fehlerWeg(el.name);
       const max = laenge(el.name);
       if (max && el.value.trim().length > max) fehlerAn(el.name, zuLang(max, el.value.trim().length));
-      const f = o.felder.find((x) => x.n === el.name);
-      if (f?.danach) { const neu = f.danach(w) || {}; for (const [k, v] of Object.entries(neu)) { w[k] = v; zeichnen(k); } }
+      folgen(el.name);
       beruehrt();
     });
     form.addEventListener('change', async (e) => {
@@ -262,7 +264,7 @@
     form.addEventListener('click', (e) => {
       const k = e.target.closest('button'); if (!k) return;
       const d = k.dataset, zf = k.closest('[data-zeiten]')?.dataset.zeiten;
-      if (d.vorschlag) { w[d.vorschlag] = d.wert; zeichnen(d.vorschlag); hin(d.vorschlag); }
+      if (d.vorschlag) { w[d.vorschlag] = d.wert; zeichnen(d.vorschlag); folgen(d.vorschlag); hin(d.vorschlag); }
       else if (d.schnell) { const v = o.felder.find((x) => x.n === d.schnell).schnell[+d.nr][1](w); if (!v) return; w[d.schnell] = v; zeichnen(d.schnell); hin(d.schnell); }
       else if ('zeitDazu' in d) { const l = w[zf] || []; w[zf] = [...l, ['08:00', '18:00', '13:00', '22:00', '10:00', '15:00', '20:00'].find((z) => !l.includes(z)) || '']; zeichnen(zf); hin(zf); }
       else if (d.zeitWeg) { w[zf] = w[zf].filter((_, i) => i !== +d.zeitWeg); zeichnen(zf); }
@@ -277,7 +279,7 @@
       const aus = {}; let erster = null, falsch = false;
       for (const f of o.felder) {
         fehlerWeg(f.n);
-        if (f.wenn && !f.wenn(w)) continue;
+        if (f.t === 'info' || (f.wenn && !f.wenn(w))) continue;
         let v = typeof w[f.n] === 'string' ? w[f.n].trim() : w[f.n], text = '';
         if (f.t === 'zahl' && v !== '' && v !== undefined && v !== null) {
           const z = f.geld ? L.geld(v) : L.zahl(v);

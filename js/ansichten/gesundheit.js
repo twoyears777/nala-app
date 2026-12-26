@@ -13,7 +13,7 @@
     const neueste = new Set(l.map((i) => i.id)), alt = d.impfungen.filter((i) => !neueste.has(i.id)).sort((a, b) => b.datum.localeCompare(a.datum));
     return abschnitt('Impfungen', plus('impfung', 'Impfung'), h`<ul class="liste">${l.map((i) => {
       const s = i.naechste ? L.status(L.tageBis(heute, i.naechste)) : null;
-      return U.zeile({ symbol: 'spritze', titel: i.name, unter: `geimpft am ${L.datumText(i.datum)}${i.naechste ? `, nächste ${s === 'ueberfaellig' ? 'war ' : ''}am ${L.datumText(i.naechste)}` : ''}`, tu: 'aendern', daten: { typ: 'impfung', id: i.id }, klasse: s === 'ueberfaellig' ? 'spaet' : '', rechts: !s ? marke('', 'ohne Termin') : s === 'ueberfaellig' ? marke('rot', 'überfällig') : s === 'spaeter' ? marke('gut', 'aktuell') : marke('bald', s === 'heute' ? 'heute' : 'bald') });
+      return U.zeile({ symbol: 'spritze', titel: i.name, unter: `${L.impfstoff(i.name)?.kuerzel ? `gegen ${L.impfstoff(i.name).teile.map((t) => t.name).join(', ')}, ` : ''}geimpft am ${L.datumText(i.datum)}${i.naechste ? `, nächste ${s === 'ueberfaellig' ? 'war ' : ''}am ${L.datumText(i.naechste)}` : ''}`, tu: 'aendern', daten: { typ: 'impfung', id: i.id }, klasse: s === 'ueberfaellig' ? 'spaet' : '', rechts: !s ? marke('', 'ohne Termin') : s === 'ueberfaellig' ? marke('rot', 'überfällig') : s === 'spaeter' ? marke('gut', 'aktuell') : marke('bald', s === 'heute' ? 'heute' : 'bald') });
     })}</ul>${alt.length ? h`<details><summary>Frühere Impfungen (${alt.length})</summary><ul class="liste">${alt.map((i) => U.zeile({ symbol: 'spritze', titel: i.name, unter: L.datumText(i.datum), tu: 'aendern', daten: { typ: 'impfung', id: i.id } }))}</ul></details>` : ''}`);
   };
 

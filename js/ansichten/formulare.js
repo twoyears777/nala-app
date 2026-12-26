@@ -134,19 +134,59 @@
     });
   };
 
-  F.impfung = (id, v) => oeffne('impfung', 'impfungen', 'Impfung', id, v, () => ({
-    fokus: 'name', standard: { datum: heute() },
-    hinweis: 'Wann die nächste Impfung fällig ist, hängt vom Impfstoff ab. Es steht im Impfpass, sonst weiß es die Tierarztpraxis.',
-    felder: [
-      { n: 'name', l: 'Impfung gegen', t: 'text', pflicht: true, vorschlaege: ['Staupe, Hepatitis, Parvovirose', 'Leptospirose', 'Tollwut', 'Zwingerhusten', 'Borreliose'], hilfe: 'Trag Impfungen mit verschiedenen Abständen einzeln ein.' },
-      { n: 'datum', l: 'Geimpft am', t: 'datum', pflicht: true, halb: true, pruefe: nichtZukunft },
-      { n: 'naechste', l: 'Nächste fällig', t: 'datum', halb: true, pruefe: (x, w) => (x && w.datum && x <= w.datum ? 'Muss nach dem Impfdatum liegen.' : ''), schnell: [['+ 1 Jahr', (w) => w.datum && L.plusMonate(w.datum, 12)], ['+ 3 Jahre', (w) => w.datum && L.plusMonate(w.datum, 36)]] },
-      { n: 'mittel', l: 'Impfstoff', t: 'text', halb: true }, { n: 'charge', l: 'Chargennummer', t: 'text', halb: true },
-      { n: 'praxis', l: 'Praxis', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => k.rolle === 'tierarzt').slice(0, 3).map((k) => k.name) },
-      { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. Verträglichkeit' },
-    ],
-    danach: (_, w) => melden(w.naechste ? 'Impfung gespeichert.' : 'Impfung gespeichert. Ohne „Nächste fällig“ erinnert die App nicht daran.'),
-  }));
+  F.impfung = (id, v) => {
+    const auto = {}; // vorgeschlagene Termine: solange sie niemand aendert, rechnen sie mit Impfstoff und Datum mit
+    const teile = (w) => (id ? [] : L.impfstoff(w.name)?.teile || []), feld = (t) => `naechste_${t}`;
+    const folgen = (w) => {
+      const neu = { erkannt: '' };
+      for (const t of teile(w)) {
+        const f = feld(t.id), da = w[f] ?? (teile(w).length === 1 ? w.naechste : undefined);
+        if (da === undefined || da === '' ? !(f in auto) || da === auto[f] : da === auto[f]) auto[f] = neu[f] = t.monate && L.datumGueltig(w.datum) ? L.plusMonate(w.datum, t.monate) : '';
+        else neu[f] = da;
+      }
+      if (!id) neu.naechste = w.naechste || '';
+      return neu;
+    };
+    const erkannt = (w) => {
+      const e = L.impfstoff(w.name);
+      if (!e || (!e.kuerzel && e.teile.length < 2 && id)) return '';
+      const alle = e.teile.map((t) => t.name), abstand = (t) => (t.monate ? `üblich ${t.monate === 12 ? 'jedes Jahr' : `alle ${t.monate / 12} Jahre`}` : 'Abstand steht im Pass');
+      return h`<b>${N.symbol('haken')} ${e.kuerzel ? 'Erkannt. Schützt gegen:' : 'Erkannt:'}</b><ul>${e.teile.map((t) => h`<li>${t.name}<small>${abstand(t)}</small></li>`)}</ul>${!id && h`<p>${alle.length > 1 ? 'Die App legt dafür getrennte Einträge an. ' : ''}${e.teile.some((t) => t.monate) ? 'Das Datum unten ist ein Vorschlag. Steht im Impfpass bei „Gültig bis“ etwas anderes, nimm das aus dem Pass.' : 'Nimm das Datum, das im Impfpass bei „Gültig bis“ steht.'}</p>`}`;
+    };
+    const danachImpfung = (x, w) => (x && w.datum && x <= w.datum ? 'Muss nach dem Impfdatum liegen.' : '');
+    const schnell = [['+ 1 Jahr', (w) => w.datum && L.plusMonate(w.datum, 12)], ['+ 3 Jahre', (w) => w.datum && L.plusMonate(w.datum, 36)]];
+    const { __entwurf } = v || {};
+    if (!id && v?.name && !__entwurf) v = { ...v, ...folgen({ datum: heute(), ...v }) };
+    let weitere = [];
+    return oeffne('impfung', 'impfungen', 'Impfung', id, v, () => ({
+      fokus: 'name', standard: { datum: heute() },
+      hinweis: 'Bei der allerersten Impfung ist die zweite oft schon nach 3 bis 4 Wochen dran. Es gilt, was im Impfpass steht oder die Praxis sagt.',
+      felder: [
+        { n: 'name', l: 'Impfstoff oder Impfung', t: 'text', pflicht: true, platz: 'z. B. Nobivac SHPPi', vorschlaege: ['Staupe, Hepatitis, Parvovirose', 'Leptospirose', 'Tollwut', 'Zwingerhusten', 'Borreliose'], hilfe: 'Schreib einfach ab, was auf dem Aufkleber im Impfpass steht.', danach: folgen },
+        { n: 'erkannt', t: 'info', inhalt: erkannt },
+        { n: 'datum', l: 'Geimpft am', t: 'datum', pflicht: true, pruefe: nichtZukunft, danach: folgen },
+        { n: 'naechste', l: 'Nächste fällig', t: 'datum', wenn: (w) => !teile(w).length, pruefe: danachImpfung, schnell },
+        ...L.IMPFTEILE.map((t) => ({ n: feld(t), l: (w) => { const l = teile(w), x = l.find((y) => y.id === t); return x && l.length > 1 ? `${x.name}: nächste fällig` : 'Nächste fällig'; }, t: 'datum', wenn: (w) => teile(w).some((x) => x.id === t), pruefe: danachImpfung, schnell })),
+        { n: 'mittel', l: 'Impfstoff', t: 'text', halb: true, wenn: (w) => !!id || !L.impfstoff(w.name)?.kuerzel }, { n: 'charge', l: 'Chargennummer', t: 'text', halb: true, hilfe: 'Auf dem Aufkleber hinter „Lot“.' },
+        { n: 'praxis', l: 'Praxis', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => k.rolle === 'tierarzt').slice(0, 3).map((k) => k.name) },
+        { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. Verträglichkeit' },
+      ],
+      // Neu und erkannt: je Teil ein eigener Eintrag mit eigenem Termin
+      umwandeln: (w, alt) => {
+        if (alt) return w;
+        const e = L.impfstoff(w.name), grund = Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith('naechste_')));
+        if (!e) { weitere = []; return grund; }
+        const alle = e.teile.map((t) => ({ ...grund, name: e.kuerzel || e.teile.length > 1 ? t.name : w.name, mittel: e.kuerzel ? t.mittel : w.mittel, naechste: w[feld(t.id)] }));
+        weitere = alle.slice(1);
+        return alle[0];
+      },
+      dazu: (nid) => weitere.map((wert, i) => ({ s: 'impfungen', id: `${nid}-${i + 2}`, wert })),
+      danach: (_, w) => {
+        const alle = [w, ...weitere], ohne = alle.filter((x) => !x.naechste);
+        melden(`${alle.length > 1 ? `${alle.length} Impfungen` : 'Impfung'} gespeichert.${ohne.length ? ` Ohne „Nächste fällig“ erinnert die App nicht${alle.length > 1 ? ` an: ${ohne.map((x) => x.name).join(', ')}` : ' daran'}.` : ''}`);
+      },
+    }));
+  };
 
   F.medikament = (id, v) => oeffne('medikament', 'medikamente', 'Medikament', id, v, () => ({
     fokus: 'name', standard: { start: heute(), alleTage: 1, zeiten: ['08:00'] },

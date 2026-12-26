@@ -212,11 +212,68 @@
   };
   const gleich = (s) => (s || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
   const neuer = (a, b) => (a.datum === b.datum ? (a.erstellt || 0) - (b.erstellt || 0) : a.datum < b.datum ? -1 : 1);
-  /** Je Impfung zaehlt nur der neueste Eintrag. */
+  // Was in einem Impfstoff steckt: Teile mit gleichem ueblichem Abstand gehoeren zusammen. monate 0 = kein Vorschlag, dann zaehlt nur der Pass.
+  // Quellen: StIKo-Vet-Leitlinie Kleintiere, Packungsbeilage Nobivac SHPPi (3 Jahre, Parainfluenza 1 Jahr), Zulassungsliste des PEI
+  const IMPFTEILE = [
+    { id: 'grund', monate: 36, gegen: { staupe: 'Staupe', hepatitis: 'Hepatitis', parvo: 'Parvovirose' } },
+    { id: 'husten', monate: 12, gegen: { pi: 'Parainfluenza', bb: 'Bordetella', husten: '' }, vor: 'Zwingerhusten' },
+    { id: 'lepto', monate: 12, gegen: { lepto: 'Leptospirose' } },
+    { id: 'tollwut', monate: 0, gegen: { tollwut: 'Tollwut' } },
+    { id: 'borreliose', monate: 12, gegen: { borreliose: 'Borreliose' } },
+    { id: 'leishmaniose', monate: 12, gegen: { leishmaniose: 'Leishmaniose' } },
+    { id: 'herpes', monate: 0, gegen: { herpes: 'Herpes' } },
+  ];
+  L.IMPFTEILE = IMPFTEILE.map((t) => t.id);
+  const IMPFMARKE = /^(nobivac|eurican|versican|vanguard|virbagen|canigen)$/;
+  const IMPFWORT = [
+    [/^(staupe|distemper|cdv)/, 'staupe'], [/^(hepatitis|hcc$|adenovir|cav)/, 'hepatitis'], [/^(parvo|cpv)/, 'parvo'], [/^(parainfluenza|cpiv)/, 'pi'], [/^bordet/, 'bb'],
+    [/^zwingerhusten/, 'husten'], [/^(lepto|stuttgarter)/, 'lepto'], [/^(tollwut|rabies)/, 'tollwut'], [/^(borreli|lyme)/, 'borreliose'], [/^leishman/, 'leishmaniose'], [/^herpes/, 'herpes'],
+  ];
+  const IMPFNAME = { kc: ['pi', 'bb'], bbpi: ['pi', 'bb'], bb: ['bb'], respira: ['bb'], primodog: ['parvo'], rabisin: ['tollwut'], rabigen: ['tollwut'], merilym: ['borreliose'], letifend: ['leishmaniose'], neoleish: ['leishmaniose'], canileish: ['leishmaniose'] };
+  /**
+   * Impfstoffnamen, Kuerzel vom Aufkleber oder Krankheiten erkennen, z. B. "Nobivac SHPPi + L4".
+   * -> null oder {kuerzel, gegen: [Krankheit], teile: [{id, name, monate, mittel}]}; kuerzel = es war ein Impfstoff, nicht nur die Krankheit
+   */
+  L.impfstoff = (text) => {
+    const lies = (t, marke) => {
+      const worte = String(t || '').toLowerCase().replace(/h\.\s?c\.\s?c\.?/g, 'hcc').split(/[^a-z0-9äöüß]+/).filter(Boolean), g = new Set();
+      let kurz = false;
+      const einzeln = []; // einzelne Buchstaben gelten nur neben einem Markennamen oder einem anderen Kuerzel
+      const dazu = (...x) => { kurz = true; x.forEach((y) => g.add(y)); };
+      for (const w of worte) {
+        if (IMPFMARKE.test(w)) { marke = true; continue; }
+        const wort = IMPFWORT.find(([r]) => r.test(w));
+        if (wort) { g.add(wort[1]); continue; }
+        if (Object.hasOwn(IMPFNAME, w)) { dazu(...IMPFNAME[w]); continue; }
+        // S oder D = Staupe, H oder A = Hepatitis, P = Parvovirose, Pi = Parainfluenza, L = Leptospirose, T oder R = Tollwut
+        const k = /^([sd](?=h?a?2?p))?(ha2?|h|a2?)?(p(?!i))?(pi2?)?(l\d?|lmulti)?([tr])?$/.exec(w);
+        if (!k) { if (w === 'b') einzeln.push(['borreliose']); continue; }
+        const x = [k[1] && 'staupe', k[2] && 'hepatitis', k[3] && 'parvo', k[4] && 'pi', k[5] && 'lepto', k[6] && 'tollwut'].filter(Boolean);
+        if ((k[1] && k[3]) || k[4] || /^l(\d[tr]?|multi|t)$/.test(w)) dazu(...x); else if (w.length === 1 || w === 'lr') einzeln.push(x);
+      }
+      if (marke || kurz) einzeln.forEach((x) => dazu(...x));
+      if (g.has('pi') || g.has('bb')) g.delete('husten');
+      return { g, marke, kurz };
+    };
+    const { g, marke, kurz } = lies(text);
+    if (!g.size) return null;
+    const stuecke = String(text).split(/[+,;]| und /).map((s) => s.trim()).filter(Boolean).map((s) => ({ s, g: lies(s, marke || kurz).g }));
+    const teile = IMPFTEILE.map((t) => {
+      const drin = Object.keys(t.gegen).filter((k) => g.has(k)), namen = drin.map((k) => t.gegen[k]).filter(Boolean).join(', ');
+      return drin.length && { id: t.id, monate: t.monate, name: t.vor ? (namen ? `${t.vor} (${namen})` : t.vor) : namen, mittel: stuecke.filter((x) => drin.some((k) => x.g.has(k))).map((x) => x.s).join(' + ') || String(text).trim() };
+    }).filter(Boolean);
+    return { kuerzel: !!(marke || kurz), gegen: [...g], teile };
+  };
+  /** Es zaehlt nur der neueste Eintrag: gleicher Name, oder alles darin ist durch neuere Impfungen abgedeckt ("Nobivac L4" loest "Leptospirose" ab). */
   L.aktuelleImpfungen = (impfungen) => {
-    const m = new Map();
-    for (const i of impfungen) { const k = gleich(i.name), alt = m.get(k); if (!alt || neuer(alt, i) < 0) m.set(k, i); }
-    return [...m.values()];
+    const namen = new Set(), gedeckt = new Set(), gilt = new Set();
+    for (const i of [...impfungen].sort((a, b) => neuer(b, a))) {
+      const k = gleich(i.name), g = L.impfstoff(i.name)?.gegen || [];
+      if (!namen.has(k) && !(g.length && g.every((x) => gedeckt.has(x)))) gilt.add(i);
+      namen.add(k); g.forEach((x) => gedeckt.add(x));
+      if (gedeckt.has('pi') || gedeckt.has('bb')) gedeckt.add('husten');
+    }
+    return impfungen.filter((i) => gilt.has(i));
   };
   /**
    * Alles, was ansteht: offene Termine, naechste Impfungen, Vorsorge und Pflege, Geburtstag.

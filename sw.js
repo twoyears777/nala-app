@@ -1,14 +1,14 @@
 /* Service Worker: haelt die Dateien der App bereit, damit sie ohne Internet startet.
    Antworten des Servers und Fotos gehen hier nicht durch und werden nie aufgehoben.
    FASSUNG und DATEIEN schreibt werkzeug/fassung.js. Nach jeder Aenderung an der App: node werkzeug/fassung.js */
-const FASSUNG = 'f4cb583a905d';
+const FASSUNG = '74bc3ceeb207';
 const DATEIEN = {
- "css/app.css": "sha256-XigWN806u6E9XmoMGHMoTmlVUon3d9M+CWLxWzvEfgc=",
+ "css/app.css": "sha256-L7Td+cMuU3d7u3WF5GonVL8STQlHePMKhumobJPNp/s=",
  "index.html": "sha256-Xqf21rw00N/7v7wTBLabTyeFXangerC093X2uo2IX/Q=",
  "js/ansichten/anmelden.js": "sha256-JkSvIJpqiBpfxHOcGVd6j9hAub98bZb3tTU5pvJdRIA=",
  "js/ansichten/check.js": "sha256-mtF7WTVbzHpS5sgZJnTzw0cGdbJJEAiXGfCzHi52T7g=",
- "js/ansichten/formulare.js": "sha256-HCsSq5cegZqt/PPF0XSC2CEpMRE7G1KCgG49FiUdPs0=",
- "js/ansichten/gesundheit.js": "sha256-8bVJHFNJQdmdZ04HvN4ak+twzsc/xnK/Cqogp2xpWIo=",
+ "js/ansichten/formulare.js": "sha256-8A9jClBMLJqvRjkx4fuHrNtO0ZMOG6hXRS3P/v/qhmE=",
+ "js/ansichten/gesundheit.js": "sha256-hbZx6I9BN8/c/oj5199ekk8yNU+Tm+m+Q+wMa+UEzz0=",
  "js/ansichten/mehr.js": "sha256-tSHuuAigMY2v8J6GaT4F6cdQduTydSLKGhNjf+iyE8c=",
  "js/ansichten/start.js": "sha256-7L6FfEQNwQCSUuTHdCoL66v6W30hYTxTj7sWMx5m438=",
  "js/ansichten/tagebuch.js": "sha256-TvT7i4PBsZlTHdKWo1QoA2ImWlCCzxTCoKMRl3CRPn8=",
@@ -18,11 +18,11 @@ const DATEIEN = {
  "js/hund3d.js": "sha256-jTPKb2/68ucpYXELM65BPRV/EA3O1+fdWLz/iM7cfEo=",
  "js/kern.js": "sha256-GgTRB6ym7DpCE9RIZc+icAA54DtdF2G12AHwz5Ro1Fc=",
  "js/klang.js": "sha256-HHul9J90c4jnxuGiMBF+eOFyfgmSX63QfVuOKP4783s=",
- "js/logik.js": "sha256-l+Xn30s0unSBnbEambSYDVII8+6eJcHu+xmS2UQ5Huw=",
+ "js/logik.js": "sha256-1wZO2Ke/NRk3gMfV9TxKcS15ljBdY5y+3qIRIWxgGNc=",
  "js/modell-daten.js": "sha256-MlOnESfNMS5tYUP6WthsyimrNvrDPpOdHa1jRw4vKd8=",
  "js/speicher.js": "sha256-6Yy+SQpu0CPI0NSmzvagoy/yVeDBtAAWacZjDc7poG0=",
  "js/symbole.js": "sha256-xtahFdC8bVh+xChRUz8d9KyRqfP3l/gpOef0MwrdKlY=",
- "js/ui.js": "sha256-QrH1zwr5Zs5jf/s3g/KdOPpSFCZt0CeBGShN+XgN4wU=",
+ "js/ui.js": "sha256-5U5yZzpWhlSloBFUI8u5dj+eLmy+mlHZpwvjchvLhb8=",
  "manifest.webmanifest": "sha256-gZk2h/tZKlo/k2ZzouNenLb80EzTd2RSzEhcFkdJCsA=",
  "schriften/figtree.woff2": "sha256-hdfza+pTgfudR7i/IU3KwEo1jH+GdssYbPDsvEyjlo8=",
  "schriften/gabarito.woff2": "sha256-P2hhTW8FZ8/hDDIeiyvZP7g3sDrITKdDxkvQ2P3MB7A=",
