@@ -79,7 +79,7 @@ void main(){
   vec3 c0=aC0.rgb,c1=aC1.rgb;
   vec3 c=mix(c0*c0,c1*c1,smoothstep(.0,.85,t));
   vec3 S=normalize(vec3(-.55,.95,.80));
-  float li=licht*mix(.62,1.12,smoothstep(0.,.7,t));
+  float li=licht*mix(mix(.80,.50,lang),mix(1.02,1.12,lang),smoothstep(0.,.75,t));
   vec3 H=normalize(S+V);
   float th=dot(T,H+.0), sn=sqrt(max(0.,1.-th*th));
   float th2=dot(T,normalize(H+T*.12)), sn2=sqrt(max(0.,1.-th2*th2));
@@ -94,7 +94,7 @@ void main(){
 }`;
   const HAAR_FS = KOPF + `
 in vec3 vF; out vec4 aus;
-void main(){vec3 c=vF;c=c/(1.+max(max(c.r,c.g),c.b)*.12)*1.08;aus=vec4(sqrt(clamp(c,0.,1.)),1.);}`;
+void main(){vec3 c=vF;c=c/(1.+max(max(c.r,c.g),c.b)*.38)*1.22;aus=vec4(sqrt(clamp(c,0.,1.)),1.);}`;
 
   const HAUT_VS = KOPF + BEWEGUNG + `
 uniform vec3 uBO; uniform float uBS;
@@ -146,14 +146,14 @@ void main(){
   }else{
     vec3 n=normalize(vL);float x=n.x*uSeite,y=n.y;   // x: + = aussen
     // Mandelform, aussen leicht angehoben
-    float ob=mix(-.66,.70-.45*x*x+.08*x,uLid), un=-.68+.40*x*x+.10*x;
+    float ob=mix(-.60,.62-.62*x*x+.10*x,uLid), un=-.62+.62*x*x+.10*x;
     float a=acos(clamp(dot(n,normalize(uBlick)),-1.,1.));
-    vec3 iris=mix(vec3(.060,.026,.012),vec3(.018,.008,.006),w(.34,.66,a));
+    vec3 iris=mix(vec3(.068,.030,.014),vec3(.022,.010,.007),w(.42,.74,a));
     iris*=.8+.35*sin(atan(n.y-uBlick.y,n.x-uBlick.x)*34.)*w(.25,.45,a);
     iris*=mix(.75,1.7,w(.35,-.5,y));
-    c=mix(vec3(.003),iris,w(.34,.42,a));
-    c=mix(c,vec3(.010,.007,.007),w(.66,.76,a));
-    c=mix(c,vec3(.12,.10,.10),w(.98,1.12,a)*.5);
+    c=mix(vec3(.003),iris,w(.40,.48,a));
+    c=mix(c,vec3(.010,.007,.007),w(.74,.86,a));
+    c=mix(c,vec3(.12,.10,.10),w(1.05,1.2,a)*.5);
     vec3 R=reflect(-V,n);
     c+=vec3(.50,.60,.72)*w(.25,.9,R.y)*.10;                               // Himmel
     float f=w(.972,.985,dot(R,normalize(vec3(-.42,.62,.66))));c+=vec3(1.,.98,.95)*f*1.1;   // Lichtpunkt
@@ -163,7 +163,7 @@ void main(){
     vec3 fell=mix(vec3(.05,.03,.02),lid,w(.2,.0,y-ob));
     float zu=w(-.02,.02,max(y-ob,un-y));c=mix(c,y>ob?mix(lid,fell,w(.10,.30,y-ob)):lid,zu);
   }
-  c=c/(1.+max(max(c.r,c.g),c.b)*.12)*1.08;aus=vec4(sqrt(clamp(c,0.,1.)),1.);
+  c=c/(1.+max(max(c.r,c.g),c.b)*.38)*1.22;aus=vec4(sqrt(clamp(c,0.,1.)),1.);
 }`;
 
   const SCHATTEN_VS = KOPF + `
@@ -209,8 +209,8 @@ void main(){
 
   // Kamera-Ziele für fokus(): Drehung, Neigung, Abstand, Blickpunkt
   const FOKUS = {
-    kopf: [0, .22, .62, [0, 1.45, .2]], augen: [.05, .10, .48, [0, 1.42, .3]], ohren: [.35, .20, .55, [.1, 1.6, .2]],
-    zaehne: [.35, .02, .48, [0, 1.32, .4]], nacken: [-2.45, .32, .68, [0, 1.2, -.05]], brust: [.08, .06, .66, [0, .92, .2]],
+    kopf: [0, .22, .62, [0, 1.45, .2]], augen: [.05, .10, .36, [0, 1.42, .3]], ohren: [.35, .20, .42, [.1, 1.6, .2]],
+    zaehne: [.35, .02, .36, [0, 1.32, .4]], nacken: [-2.45, .32, .68, [0, 1.2, -.05]], brust: [.08, .06, .66, [0, .92, .2]],
     bauch: [-1.15, .06, .70, [0, .6, 0]], fell: [1.35, .20, .74, [0, .8, -.1]], pfoten: [-.15, .30, .56, [0, .25, .25]],
     schwanz: [2.2, .38, .70, [.25, .3, -.55]]
   };
@@ -313,13 +313,13 @@ void main(){
 
         gl.useProgram(rund.pr); gemeinsam(rund, z); gl.bindVertexArray(vaoRund);
         const a = m.auge, h = m.kopf, u = rund.u;
-        gl.uniform1f(u.uArt, 0); gl.uniform3fv(u.uMass, [.0450, .0450, .0450]); gl.uniform1f(u.uLid, z.lid);
+        gl.uniform1f(u.uArt, 0); gl.uniform3fv(u.uMass, [.0395, .0395, .0395]); gl.uniform1f(u.uLid, z.lid);
         for (const s of [-1, 1]) {
           gl.uniform1f(u.uSeite, s); gl.uniform3fv(u.uMitte, [h[0] + a[0] * s, h[1] + a[1], h[2] + a[2]]);
           gl.uniform3fv(u.uBlick, einheit([z.blick[0] + s * .10, z.blick[1], 1]));
           gl.drawElements(gl.TRIANGLES, k.ix.length, gl.UNSIGNED_SHORT, 0);
         }
-        gl.uniform1f(u.uArt, 1); gl.uniform1f(u.uSeite, 1); gl.uniform3fv(u.uMitte, m.nase); gl.uniform3fv(u.uMass, [.056, .046, .052]);
+        gl.uniform1f(u.uArt, 1); gl.uniform1f(u.uSeite, 1); gl.uniform3fv(u.uMitte, m.nase); gl.uniform3fv(u.uMass, [.052, .042, .048]);
         gl.drawElements(gl.TRIANGLES, k.ix.length, gl.UNSIGNED_SHORT, 0);
 
         gl.useProgram(haar.pr); gemeinsam(haar, z);
@@ -368,7 +368,7 @@ void main(){
     function rechneKamera() {
       const seiten = breitePx / Math.max(1, hoehePx), fov = 26 * Math.PI / 180, f = 1 / Math.tan(fov / 2);
       // Hund ganz ins Bild, egal ob Hoch- oder Querformat
-      const abstand = Math.max(1.16 * f, .98 * f / seiten) * nah + .35;
+      const abstand = Math.max(1.12 * f, .98 * f / seiten) * nah + .25;
       const cn = Math.cos(nick), auge = plus(blickpunkt, [Math.sin(gier) * cn * abstand, Math.sin(nick) * abstand, Math.cos(gier) * cn * abstand]);
       if (auge[1] < .12) auge[1] = .12;
       const v = einheit(sub(blickpunkt, auge)), r = einheit(kreuz(v, [0, 1, 0])), h = kreuz(r, v);
@@ -426,9 +426,9 @@ void main(){
       }
       // Kopf: schaut zum Finger, sonst freundlich Richtung Betrachter
       let g = Math.atan2(Math.sin(gier), Math.cos(gier));
-      let sollG = Math.abs(g) < 2.2 ? klemme(g * .55, -.62, .62) : 0, sollN = -.03 - (nick > .1 ? (nick - .1) * .45 : 0);
+      let sollG = Math.abs(g) < 2.2 ? klemme(g * .55, -.62, .62) : 0, sollN = -.05 - klemme((nick - .08) * .8, 0, .42);
       if (zeiger && zeit < zeigerBis) { sollG += klemme(zeiger[0], -1, 1) * .30; sollN += klemme(zeiger[1], -1, 1) * .16; }
-      if (still) { sollG = klemme(g * .55, -.62, .62); sollN = -.03; }
+      if (still) { sollG = klemme(g * .55, -.62, .62); sollN = -.05 - klemme((nick - .08) * .8, 0, .42); }
       else { sollG += Math.sin(zeit * .37) * .045 + Math.sin(zeit * .83) * .02; sollN += Math.sin(zeit * .51 + 1) * .018; }
       if (nickenZeit >= 0) { nickenZeit += dt; sollN += Math.sin(nickenZeit * 9) * .20 * Math.max(0, 1 - nickenZeit / 1.1); if (nickenZeit > 1.1) nickenZeit = -1; }
       // Ab und zu den Kopf schief legen

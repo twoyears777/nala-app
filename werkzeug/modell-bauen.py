@@ -15,7 +15,7 @@ V=lambda *a:np.array(a,float)
 norm=lambda v:v/np.maximum(np.linalg.norm(v,axis=-1,keepdims=True),1e-9)
 HP=V(0,1.43,.30)              # Kopfmitte
 NASE=HP+V(0,-.058,.455)
-AUGE=V(.098,.040,.203)
+AUGE=V(.096,.036,.212)
 # ---------- Grundformen
 def ell(p,c,r):
     q=p-c;r=V(*r);k0=np.linalg.norm(q/r,axis=-1);k1=np.linalg.norm(q/(r*r),axis=-1)
@@ -25,7 +25,7 @@ def cone(p,a,b,ra,rb):
 def smin(a,b,k):
     h=np.clip(.5+.5*(b-a)/k,0,1);return b+(a-b)*h-k*h*(1-h)
 def spiegel(p):q=p.copy();q[...,0]=np.abs(q[...,0]);return q
-OHR_A=HP+V(.140,.120,-.045);OHR_B=HP+V(.232,.350,.005)
+OHR_A=HP+V(.140,.120,-.045);OHR_B=HP+V(.232,.328,.008)
 def d_ohr(p):
     q=spiegel(p);a=cone(q,OHR_A,OHR_B,.100,.020)
     innen=cone(q,OHR_A+V(-.002,.03,.066),OHR_B+V(-.004,-.03,.038),.078,.014)
@@ -38,7 +38,7 @@ def d_kopf(p):
     d=smin(d,cone(q,V(0,-.105,.12),V(0,-.122,.355),.092,.046),.04)
     d=smin(d,ell(q,V(.085,.088,.175),(.05,.032,.05)),.04)       # Brauen
     return d
-def d_auge(p):return np.linalg.norm(spiegel(p)-HP-AUGE,axis=-1)-.046
+def d_auge(p):return np.linalg.norm(spiegel(p)-HP-AUGE,axis=-1)-.037
 SCHW=[V(0,.24,-.66),V(.14,.13,-.86),V(.42,.10,-.88),V(.64,.10,-.66),V(.70,.10,-.40)]
 def d_schwanz(p):
     d=np.full(p.shape[:-1],9.);r=[.075,.07,.065,.06,.04]
@@ -46,7 +46,7 @@ def d_schwanz(p):
     return d
 def d_rumpf(p):
     q=spiegel(p)
-    d=cone(p,HP+V(0,-.07,-.08),V(0,.98,.04),.20,.27)
+    d=cone(p,HP+V(0,-.07,-.08),V(0,.98,.03),.235,.285)
     d=smin(d,ell(p,V(0,.80,.10),(.255,.33,.25)),.12)
     d=smin(d,cone(p,V(0,.86,-.02),V(0,.40,-.42),.25,.29),.12)
     d=smin(d,ell(q,V(.235,.32,-.30),(.125,.26,.27)),.07)
@@ -88,9 +88,9 @@ def laenge(p,n):
     w=region(p);l=p-HP;ax_=np.abs(l[...,0])
     vorn=st(.02,.22,l[...,2])
     k=.050-.034*vorn                       # Kopf: Schnauze ganz kurz
-    k=k+.15*st(.08,-.10,l[...,2])*st(.13,-.04,l[...,1])     # Backenbart nach hinten
+    k=k+.19*st(.10,-.08,l[...,2])*st(.15,-.02,l[...,1])     # Backenbart nach hinten
     k=k+.09*st(.09,.2,ax_)*st(.2,.04,l[...,2])*st(.06,-.05,l[...,1])+.05*st(-.08,-.15,l[...,1])*st(.24,.10,l[...,2])
-    o=.034+.085*st(.25,.11,l[...,1])
+    o=.034+.105*st(.25,.11,l[...,1])
     y=p[...,1];z=p[...,2]
     kr=st(1.36,1.12,y)*st(.45,.75,y);r=.15+.13*kr*st(-.30,.02,z)
     r=r+.09*st(.80,.60,y)*st(-.05,.15,z)
@@ -99,7 +99,7 @@ def laenge(p,n):
     s=.23-.05*st(.0,.12,.12-np.abs(y-.1))
     L=w[...,0]*k+w[...,1]*o+w[...,2]*r+w[...,3]*b+w[...,4]*s
     # rund ums Auge sehr kurz
-    da=np.linalg.norm(spiegel(p)-HP-AUGE,axis=-1);L=L*mix(.38,1,st(.055,.13,da))
+    da=np.linalg.norm(spiegel(p)-HP-AUGE,axis=-1);L=L*mix(.34,1,st(.045,.12,da))
     return np.maximum(L,.012)
 def strom(p,n):
     w=region(p);l=p-HP
@@ -109,7 +109,7 @@ def strom(p,n):
     rl=np.stack([p[...,0]*.9,-np.ones(p.shape[:-1]),-.35-.5*st(.3,-.3,p[...,2])],-1)
     rl=rl+np.stack([0*l[...,0],0*l[...,0],.55*st(.0,.25,p[...,2])],-1)
     b=np.zeros_like(p);b[...,1]=-1;b[...,2]=-.25
-    fuss=st(.12,.05,p[...,1]);b=b+np.stack([0*fuss,.8*fuss,1.0*fuss],-1)
+    fuss=st(.12,.05,p[...,1]);b=b+np.stack([0*fuss,.35*fuss,.8*fuss],-1)
     best=np.full(p.shape[:-1],9.);sd=np.zeros_like(p)
     for i in range(4):
         d=cone(p,SCHW[i],SCHW[i+1],.06,.06);m=d<best;best=np.where(m,d,best);sd[m]=norm(SCHW[i+1]-SCHW[i])
@@ -117,7 +117,7 @@ def strom(p,n):
     f=f-n*np.sum(f*n,-1,keepdims=True)*.9
     return norm(f)
 # ---------- Farben (sRGB 0..1)
-WEISS=V(.95,.925,.89);GOLD=V(.77,.56,.37);TIEFGOLD=V(.57,.38,.24);DUNKEL=V(.15,.125,.13);GRAU=V(.44,.39,.375)
+WEISS=V(.90,.875,.84);GOLD=V(.74,.555,.385);TIEFGOLD=V(.52,.365,.25);DUNKEL=V(.15,.125,.13);GRAU=V(.44,.39,.375)
 def muster(p,n):
     """Grundmuster fuer alles, was auf den Fotos nicht zu sehen ist."""
     w=region(p);l=p-HP;x=np.abs(p[...,0]);y=p[...,1];z=p[...,2]
@@ -125,16 +125,19 @@ def muster(p,n):
     # Rumpf: dunkler Sattel, goldener Saum, weisser Kragen und Brust
     ober=st(.30,.62,y+.10*nz+.10*st(-.2,-.6,z))
     c=mix(TIEFGOLD,DUNKEL,np.clip(ober+.25*n2,0,1));c=mix(c,GOLD,.55*st(.45,.2,y+.05*nz)*st(.05,-.2,z))
-    kragen=st(-.03,.09,z+.42*(y-.98)+.05*nz)
-    kragen=np.maximum(kragen,.95*st(.13,.05,np.abs((y-1.06)-.55*(z+.12))+.03*nz)*st(-.42,-.1,z))
+    kragen=st(-.03,.09,z+.42*(y-.98)+.05*nz)*np.maximum(st(1.22,1.10,y),st(.12,.24,z))
+    kragen=np.maximum(kragen,.97*st(-.10,-.01,(y-1.03)-.55*(z+.12)+.03*nz)*st(1.27,1.15,y+.02*nz))
     kragen=kragen*(1-st(.60,.50,y)*st(.16,.22,x))
     c=mix(c,WEISS,kragen)
     mantel=st(.90,1.10,y+.07*nz+.35*(x-.25))*st(.10,.22,x+.03*n2)*st(.40,.2,z)*st(-.20,-.06,z)
-    c=mix(c,mix(DUNKEL,GOLD*.9,st(.1,.6,nz*.7+.55*st(.02,.2,z))),mantel)
+    c=mix(c,mix(DUNKEL,GOLD*.95,st(.35,.65,.22*nz+st(.02,.16,z)*st(.335,.235,x+.03*n2))),mantel)
+    locke=st(.10,.03,np.abs(p[...,0]-.27-.10*(y-.95))+.02*n2)*st(.72,.86,y+.05*nz)*st(1.25,1.12,y)*st(-.02,.08,z)
+    c=mix(c,DUNKEL*1.15,locke*.92)
+    saum=st(.055,.015,np.abs(x-.20-.12*(y-.95))+.03*n2)*st(.84,1.0,y+.05*nz)*st(.0,.1,z);c=mix(c,GOLD,saum*.7*(1-locke))
     c=mix(c,WEISS,st(.16,.08,y+.02*nz)*.9)
-    k=mix(DUNKEL,GOLD,st(.02,-.05,l[...,1]+.02*nz)*st(-.10,.06,l[...,2]))
+    k=mix(DUNKEL,GOLD,st(.02,-.05,l[...,1]+.02*nz)*st(.0,.12,l[...,2]-.45*np.maximum(x-.17,0)))
     k=mix(k,GOLD,st(.12,.3,l[...,2]));k=mix(k,WEISS,st(-.12,-.16,l[...,1])*st(.02,.16,l[...,2]))
-    k=mix(k,WEISS,st(.022,.006,x)*st(.1,.16,l[...,2])*st(-.05,.0,l[...,1]))
+    k=mix(k,WEISS,st(.018,.004,x)*st(.1,.16,l[...,2])*st(-.05,.0,l[...,1]))
     o=mix(mix(GRAU,GOLD,.35),DUNKEL*.8,st(.18,.30,l[...,1]+.02*n2));o=mix(o,GOLD*.85,st(.2,.6,n[...,2])*st(.33,.2,l[...,1])*.7)
     b=mix(WEISS,mix(GOLD,TIEFGOLD,.4),np.maximum(st(.0,-.1,z)*st(.12,.2,y),0))
     sp=st(.42,.62,p[...,0]+.04*nz)*st(-.75,-.55,z);s=mix(mix(DUNKEL,TIEFGOLD,.25+.3*n2.clip(0,1)),WEISS,sp)
@@ -182,7 +185,7 @@ idx=rng.choice(len(fc),N_HAARE,p=dichte/dichte.sum())
 u,v=rng.random((2,N_HAARE));m=u+v>1;u[m]=1-u[m];v[m]=1-v[m]
 P=tri[idx,0]+u[:,None]*(tri[idx,1]-tri[idx,0])+v[:,None]*(tri[idx,2]-tri[idx,0])
 P-=sdf(P)[:,None]*grad(sdf,P);n=grad(sdf,P)
-ok=(d_auge(P)>.004)&(np.linalg.norm((P-NASE)/V(.056,.046,.05),axis=1)>.93)
+ok=(d_auge(P)>.003)&(np.linalg.norm((P-NASE)/V(.056,.046,.05),axis=1)>.93)
 P=P[ok];n=n[ok];N=len(P)
 L=laenge(P,n)*rng.uniform(.68,1.12,N)
 f=strom(P,n)
@@ -190,7 +193,7 @@ f=strom(P,n)
 zell=np.floor(P/np.maximum(.045,0)).astype(int);hsh=(zell@np.array([73856093,19349663,83492791]))%4096
 bv=rng.normal(size=(4096,3))[hsh]*.13*st(.03,.12,L)[:,None]
 j=rng.normal(size=(N,3))*.10
-w=region(P);lift=np.where(L<.05,.34,.62)*(1-.3*w[:,3])+.30*w[:,1]
+w=region(P);lift=np.where(L<.05,.30,.62)*(1-.3*w[:,3])+.30*w[:,1]
 d0=norm(n*lift[:,None]+f*(1-lift)[:,None]+j+bv)
 grav=st(.07,.2,L)[:,None]*V(0,-.55,0)
 d1=norm(f+n*.10+grav+j*1.2+bv*1.5)
@@ -211,16 +214,19 @@ rand=st(395,440,uv[:,0])*st(1085,1030,uv[:,0])*st(1440,1340,uv[:,1])*st(330,365,
 ohrl=w[:,1]*st(.4,.7,w[:,1]);vis*=rand*(1-ohrl*st(.2,.0,n[:,2]))
 gruen=(fo[:,1]>fo[:,0]*1.02);vis[gruen]*=.0
 # Weiss von Raumlicht befreien
-hell=st(.40,.62,lum)*st(.36,.20,sat);brust=st(1.24,1.12,P[:,1])*st(.05,.2,P[:,2])*st(.33,.24,np.abs(P[:,0]))
-ff=np.clip(fo*1.06,0,1);ff=mix(ff,WEISS*np.clip(.62+.52*lum,0,1.03)[:,None],np.clip(hell+brust*st(.22,.4,lum),0,1))
-ff=np.clip((ff-.03)*1.10,0,1)
+lk=P-HP
+# Fotofarben nur dort, wo sie sicher sitzen: Gesicht, Ohren, seitliche Maehne. Brust und Koerper folgen dem Grundmuster.
+vis*=np.clip(w[:,0]+w[:,1]+st(1.14,1.24,P[:,1])*st(.16,.24,np.abs(P[:,0])),0,1)*st(1.10,1.2,P[:,1])*(1-st(-.12,-.16,lk[:,1])*st(.22,.16,np.abs(P[:,0])))
+hell=st(.56,.76,lum)*st(.34,.18,sat)*st(.05,.0,lk[:,1]);brust=np.zeros(N)
+ff=fo*.94;ff=mix(ff,WEISS*np.clip(.62+.52*lum,0,1.03)[:,None],np.clip(hell+brust*st(.22,.4,lum),0,1))
+ff=np.clip((ff-.015)*1.03,0,1)
 ff=mix(ff@V(.3,.59,.11)[:,None]*np.ones(3),ff,.90)
 C=np.clip(mix(grund,ff,vis),0,1)
 # Lefzen und Lidrand dunkel
-l=P-HP;lef=np.abs(l[:,1]+.122-.030*st(.36,.17,l[:,2]));m=st(.009,.004,lef)*st(.15,.19,l[:,2])*st(.46,.40,l[:,2])*w[:,0]
-C=mix(C,V(.08,.065,.065),m*.9)
-dl=d_auge(P);C=mix(C,V(.06,.045,.045),st(.020,.006,dl)*.95)
-C*=rng.uniform(.88,1.10,(N,1))
+l=P-HP;lef=np.abs(l[:,1]+.122-.030*st(.36,.17,l[:,2]));m=st(.007,.003,lef)*st(.20,.25,l[:,2])*st(.46,.40,l[:,2])*w[:,0]
+C=mix(C,V(.12,.09,.085),m*.7)
+dl=d_auge(P);C=mix(C,V(.06,.045,.045),st(.013,.004,dl)*.95)
+C*=rng.uniform(.84,1.10,(N,1))
 dun=1-st(.12,.5,C@V(.3,.59,.11))
 wurzel=np.clip(C*mix(.74,.62,dun)[:,None],0,1);spitze=np.clip(C*mix(1.05,1.25,dun)[:,None]+dun[:,None]*V(.05,.042,.045),0,1)
 # ---------- Licht: Hauptlicht + Himmel, mit Verdeckung vorgerechnet
@@ -247,14 +253,14 @@ g=gewichte(P)
 BO=V(-1.3,-.3,-1.4);BS=2.7
 u16=lambda p:np.clip((p-BO)/BS*65535,0,65535).astype('<u2');u8=lambda x:np.clip(np.asarray(x)*255,0,255).round().astype('u1');i8=lambda x:np.clip(x*127,-127,127).round().astype('i1')
 LS=np.clip(np.maximum(np.linalg.norm(P1-P,axis=1),np.linalg.norm(P2-P,axis=1))*1.02,.004,.5)
-br=np.clip(np.where(L<.05,.0032+.02*np.minimum(L,.05),.0052+.012*np.minimum(L,.3)),0,.016)
+br=np.clip(np.where(L<.05,.0032+.02*np.minimum(L,.05),.0044+.010*np.minimum(L,.3)),0,.016)
 dt=np.dtype([('p','<u2',3),('w','u1',2),('a','i1',3),('l','u1'),('b','i1',3),('o','u1'),('c0','u1',3),('li','u1'),('c1','u1',3),('br','u1')]);print(dt.itemsize)
 H=np.zeros(N,dt);H['p']=u16(P);H['w']=np.stack([u8(g[0]),u8(g[1])],1);H['l']=np.maximum(u8(LS/.5),1);ls=(H['l']/255*.5)[:,None]
 H['a']=i8((P1-P)/ls);H['b']=i8((P2-P)/ls);H['o']=u8(g[2]);H['c0']=u8(wurzel);H['c1']=u8(spitze);H['li']=u8(Li);H['br']=u8(br/.02)
 H=H[rng.permutation(N)]
 nv=grad(sdf,vt);cv=muster(vt,nv);fv,uvv=foto(vt);vv=sichtbar(vt)*st(.1,.4,np.sum(norm(KAM-vt)*nv,1))*st(395,440,uvv[:,0])*st(1085,1030,uvv[:,0])*st(1440,1340,uvv[:,1])
 cv=np.clip(mix(cv,np.clip(fv*1.15,0,1),vv*(1-region(vt)[:,1])),0,1)*.62
-cv=mix(cv,V(.05,.04,.04),st(.03,.012,d_auge(vt)));gv=gewichte(vt)
+cv=mix(cv,V(.05,.04,.04),st(.018,.006,d_auge(vt)));gv=gewichte(vt)
 innen=region(vt)[:,1]*st(.2,.7,nv[:,2]);cv=mix(cv,V(.34,.24,.22),innen*.6)
 dm=np.dtype([('p','<u2',3),('w','u1',2),('n','i1',3),('li','u1'),('c','u1',3),('o','u1')])
 MN=np.zeros(len(vt),dm);MN['p']=u16(vt);MN['w']=np.stack([u8(gv[0]),u8(gv[1])],1);MN['n']=i8(nv);MN['li']=u8(licht(vt+nv*.02,nv,None)*.8);MN['c']=u8(cv);MN['o']=u8(gv[2])
