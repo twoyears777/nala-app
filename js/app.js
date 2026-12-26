@@ -166,7 +166,7 @@
     N.fuelle($('#tabs'), [['nala', 'Nala', 'pfote'], ['termine', 'Termine', 'kalender'], ['gesundheit', 'Gesundheit', 'herz'], ['tagebuch', 'Tagebuch', 'buch'], ['mehr', 'Mehr', 'mehr']].map(([id, t, sy]) => h`<a href="#${id}" data-tab="${id}">${N.symbol(sy)}<span>${t}</span></a>`));
     N.fuelle($('#buehnenknoepfe [data-tu=suche]'), N.symbol('suche')); N.fuelle($('#buehnenknoepfe [data-tu=gehe]'), N.symbol('notfall'));
     punkteBauen(); N.neuZeichnen();
-    S.starten(() => { formularBeiEnde(); N.neuZeichnen(); entwurfOeffnen(); });
+    S.starten(() => { formularBeiEnde(); N.neuZeichnen(); entwurfOeffnen(); N.mitteilungen.auffrischen(); });
     // Erst die Seite zeigen, dann das grosse Modell laden
     requestAnimationFrame(() => setTimeout(hundStarten, 30));
     if (document.readyState === 'complete') setTimeout(dienstStarten, 500); else addEventListener('load', () => setTimeout(dienstStarten, 500), { once: true });

@@ -462,5 +462,41 @@
     return eintraege.length ? { eintraege, anzahl, verworfen } : { fehler: 'In der Datei steckt kein lesbarer Eintrag.' };
   };
 
+  // ---------- Mitteilungen aufs Handy (rechnet der Server, server/nala/index.ts) ----------
+  L.MORGENS = '09:00';
+  /** Nur Wichtiges: Vorsorge wie Zeckenschutz und Entwurmung. Fellpflege und taegliche Kleinigkeiten nicht. */
+  L.vorsorgeWichtig = (p) => (p.gruppe === 'vorsorge' || L.hatSchutz(p)) && L.tageBis('2027-01-01', L.plusIntervall('2027-01-01', p.anzahl, p.einheit)) >= 7;
+  /** Die eine Mitteilung am Morgen: {titel, text} oder null, wenn nichts Wichtiges ansteht */
+  L.mitteilungMorgens = (d, heute) => {
+    const wichtig = new Set((d.pflege || []).filter(L.vorsorgeWichtig).map((p) => p.id)), z = []; let dran = false;
+    const impftermin = (d.termine || []).some((t) => !t.erledigt && t.art === 'impfung' && t.datum >= heute);
+    for (const f of L.faelligkeiten(d, heute)) {
+      const n = f.tage, uhr = f.zeit ? ` um ${f.zeit} Uhr` : '';
+      if (f.quelle === 'termine') { if (n === 0) z.push(`${f.titel}${uhr}`); else if (n === 1) z.push(`Morgen${uhr}: ${f.titel}`); else continue; }
+      else if (f.quelle === 'impfungen' || (f.quelle === 'pflege' && wichtig.has(f.id))) {
+        if (n === 0) z.push(`${f.titel} ist heute dran`);
+        else if (n < 0 && n >= -28 && (n === -3 || n % 7 === 0)) z.push(`${f.titel}: ${L.ueberfaelligText(n, f.datum)}`); // nicht jeden Tag mahnen
+        else if (n === 14 && f.quelle === 'impfungen' && !impftermin) z.push(`${f.titel} ist in 2 Wochen fällig, am besten jetzt einen Termin machen`);
+        else continue;
+      } else continue;
+      if (n <= 0) dran = true;
+    }
+    if (!z.length) return null;
+    const name = d.profil?.name || 'Nala', mehr = z.length - 4;
+    return { titel: dran ? `Heute für ${name}` : `Erinnerung für ${name}`, text: (mehr > 0 ? [...z.slice(0, 4), mehr === 1 ? 'und 1 weitere Sache' : `und ${mehr} weitere Sachen`] : z).join('\n') };
+  };
+  /** Alles, was jetzt hinausgehen soll. schluessel sorgt dafuer, dass jedes Geraet es nur einmal bekommt. -> [{schluessel, titel, text, dauer}], dauer in Sekunden */
+  L.mitteilungen = (d, heute, jetzt, morgens = L.MORGENS) => {
+    const l = [], nun = minuten(jetzt), seit = nun - minuten(morgens), name = d.profil?.name || 'Nala';
+    const m = seit >= 0 && seit < 180 && L.mitteilungMorgens(d, heute); // bis 3 Stunden nachholen, falls der Server kurz weg war
+    if (m) l.push({ schluessel: `morgens-${heute}`, ...m, dauer: 6 * 3600 });
+    for (const [tag, uhr] of [[L.plusTage(heute, -1), nun + 1440], [heute, nun]]) {
+      const je = new Map();
+      for (const g of L.gaben(d.medikamente, d.tage?.[tag], tag)) { const alt = uhr - minuten(g.zeit); if (!g.gegeben && alt >= 0 && alt < 60) je.set(g.zeit, [...(je.get(g.zeit) || []), g.med]); }
+      for (const [zeit, meds] of je) l.push({ schluessel: `gabe-${tag}-${zeit}`, titel: `${zeit} Uhr: Medikament für ${name}`, text: meds.map((x) => [x.name, x.dosis].filter(Boolean).join(', ')).join('\n'), dauer: 2 * 3600 });
+    }
+    return l;
+  };
+
   if (typeof module !== 'undefined') module.exports = L;
 })();

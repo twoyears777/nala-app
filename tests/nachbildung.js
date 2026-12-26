@@ -9,6 +9,7 @@ exports.ADRESSE = exports.HOST + '/functions/v1/nala';
 exports.neu = ({ kennwort = 'ein gutes kennwort', code = null } = {}) => {
   const N = { kennwort, code, sitzungen: new Set(), eintraege: new Map(), dateien: new Map(), geloescht: [], fassung: 0, versuche: 0, protokoll: [], urlFassung: 1 };
   /* Stoerung: fn({tu, a}) -> undefined | {status, fehler} | 'netz' | 'haengt' | {nachher: ...} (erst ausfuehren, dann stoeren) */
+  N.push = new Map(); N.pushFehler = false;
   N.stoerung = null; N.ki = false; N.kiAntwort = null; N.kiDauer = 300; // kiAntwort: null = Auswertung scheitert
   const neuerSchluessel = () => randomBytes(32).toString('hex');
   const text = (v, max) => { if (typeof v !== 'string' || !v || v.length > max) throw new Abbruch('ungueltig'); return v; };
@@ -40,6 +41,10 @@ exports.neu = ({ kennwort = 'ein gutes kennwort', code = null } = {}) => {
         }
         N.eintraege = neu; return { ergebnis };
       }
+      // server/nala-mitteilungen: N.push = Geraete, N.pushFehler = der Dienst nimmt die Probe nicht an
+      case 'push-schluessel': return { schluessel: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8' };
+      case 'push-an': { const { endpoint, keys } = a.abo; if (!endpoint || !keys?.p256dh || !keys.auth || !/^\d\d:\d\d$/.test(a.uhrzeit)) throw new Abbruch('ungueltig'); if (N.pushFehler) throw new Abbruch('push', 502); N.push.set(endpoint, { uhrzeit: a.uhrzeit, sitzung }); return { ok: true }; }
+      case 'push-aus': N.push.delete(text(a.endpoint, 1000)); return { ok: true };
       case 'bewerten': {
         if (!Array.isArray(a.fotos) || a.fotos.length > 4 || !a.fotos.every((i) => /^[0-9a-f]{32}$/.test(i))) throw new Abbruch('ungueltig');
         if (!N.ki) throw new Abbruch('ki_aus', 503);

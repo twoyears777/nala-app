@@ -124,6 +124,7 @@ details{margin-top:12px}summary{min-height:44px;display:flex;align-items:center;
 .stand.sichert i{animation:puls .8s infinite alternate}.stand.offline i{background:none;border:2px solid}#ansicht .stand{font-size:16px;color:var(--gut);margin:8px 0 12px}#ansicht .stand.offline{color:var(--leise)}#ansicht .stand.stoerung{color:var(--akzent)}
 .banner.still{background:none;padding-inline:0;margin-bottom:4px;min-height:0;color:var(--leise);font-size:15px}
 .gruppe{margin-top:28px}
+.mitteilungen{display:block;padding-bottom:14px}.mitteilungen .hinweistext{margin:0;padding-left:36px}.morgens{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:600;padding:12px 0 0 36px}.morgens select{width:auto;flex:none;min-height:48px;padding:0 14px;border-radius:14px;border:1px solid var(--linie);background:var(--flaeche);font-weight:600}
 .darstellung{padding:12px 0;width:100%}.darstellung legend{padding:12px 0 0;display:flex;gap:12px;align-items:center;font-weight:600;margin-bottom:10px}.darstellung legend .sym{color:var(--fell)}
 .abgelehnt{padding:14px 0;border-bottom:1px solid var(--linie)}progress{width:100%;height:10px;accent-color:var(--gut);margin-top:12px}
 .bildleer{display:grid;place-items:center;background:var(--flaeche);color:var(--leise);border-radius:12px}.fotos .bildleer{width:96px;height:96px}.galerie .bildleer{aspect-ratio:1;border-radius:14px;margin:0}.anhang .bildleer{width:100%;height:100%}.bildblatt .bildleer{height:220px;margin-bottom:14px}

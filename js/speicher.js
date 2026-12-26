@@ -26,6 +26,7 @@
     netz: 'Keine Verbindung zum Server. Bitte Internet prüfen und noch einmal versuchen.', zeit: 'Der Server antwortet nicht. Bitte später noch einmal versuchen.', server: 'Auf dem Server ist etwas schiefgegangen. Bitte später noch einmal versuchen.',
     voll: 'Der Speicher auf dem Server ist voll. Lösche alte Fotos oder Dokumente.', zu_gross: 'Das ist zu groß zum Speichern.', typ: 'Möglich sind Fotos (JPEG, PNG, WebP, GIF) und PDF-Dateien.', ungueltig: 'Der Server hat diese Angaben nicht angenommen.',
     zu_oft: 'Zu viele Versuche. Bitte 15 Minuten warten und dann noch einmal versuchen.', abgemeldet: 'Du bist abgemeldet. Bitte melde dich neu an.', kennwort_laenge: 'Das Kennwort muss 10 bis 72 Zeichen haben.', nicht_eingerichtet: 'Die App ist noch nicht eingerichtet.', falsch: 'Das stimmt nicht.',
+    push: 'Die Mitteilung kam auf diesem Handy nicht an. Bitte später noch einmal versuchen.', push_voll: 'Auf zu vielen Geräten sind schon Mitteilungen eingeschaltet.',
     ki_aus: 'Der Nala-Check ist noch nicht freigeschaltet.', ki_grenze: 'Für heute oder diesen Monat sind genug Checks gemacht. Bitte später noch einmal versuchen.',
   };
   const mitText = (code) => new Speicherfehler(TEXTE[code] || TEXTE.server, code);
@@ -155,11 +156,11 @@
   const sitzungSetzen = (x) => { sitzungHier = N.merker.schreiben('sitzung', x) ? null : x; };
   S.angemeldet = () => !!sitzung();
   S.bereit = () => S.angemeldet() && wissen('stand') !== null;
-  const ruf = async (tu, werte = {}, { zeit = 20000, ohneSitzung, mit = sitzung() } = {}) => {
+  const ruf = async (tu, werte = {}, { zeit = 20000, ohneSitzung, mit = sitzung(), ziel = SERVER } = {}) => {
     const uhr = new AbortController(), t = setTimeout(() => uhr.abort(), S.zeitlimit || zeit);
     let r, j = null;
     try {
-      r = await fetch(SERVER, { method: 'POST', headers: { 'content-type': 'application/json', ...(ohneSitzung ? {} : { 'x-nala-sitzung': mit || '' }) }, body: JSON.stringify({ tu, ...werte }), signal: uhr.signal, cache: 'no-store', keepalive: tu === 'abmelden', credentials: 'omit', referrerPolicy: 'no-referrer' });
+      r = await fetch(ziel, { method: 'POST', headers: { 'content-type': 'application/json', ...(ohneSitzung ? {} : { 'x-nala-sitzung': mit || '' }) }, body: JSON.stringify({ tu, ...werte }), signal: uhr.signal, cache: 'no-store', keepalive: tu === 'abmelden', credentials: 'omit', referrerPolicy: 'no-referrer' });
       const text = await r.text();
       try { j = JSON.parse(text); } catch { /* keine Antwort von uns */ }
     } catch { throw mitText(uhr.signal.aborted ? 'zeit' : 'netz'); } finally { clearTimeout(t); }
@@ -325,10 +326,16 @@
     const mit = sitzung(); N.merker.schreiben('rausgeworfen', null);
     sitzungSetzen(null); clearTimeout(wiederUhr); // zuerst hier: solange der Server nicht antwortet, soll niemand noch etwas eintragen, das gleich weg ist
     ruf('abmelden', {}, { zeit: 6000, mit }).catch(() => {}); // ohne Netz bleibt die Sitzung auf dem Server, der Schluessel ist hier aber weg
-    urls.clear(); fehlt.clear(); urlsMerken(); N.merker.schreiben('entwurf', null);
+    urls.clear(); fehlt.clear(); urlsMerken(); N.merker.schreiben('entwurf', null); N.mitteilungen?.vergessen();
     await buchen(Object.keys(FAECHER).map((f) => [f, 'clear']));
     lage = null; aendern();
   };
+
+  // ---------- Mitteilungen (js/mitteilungen.js) ----------
+  const push = (tu, werte) => ruf(tu, werte, { ziel: `${SERVER}-mitteilungen`, zeit: 30000 });
+  S.push = { schluessel: async () => (await push('push-schluessel')).schluessel, an: (abo, uhrzeit) => push('push-an', { abo, uhrzeit }), aus: (endpoint) => push('push-aus', { endpoint }) };
+  /** Erkennt, ob seit dem letzten Mal neu angemeldet wurde */
+  S.sitzungskuerzel = () => (sitzung() || '').slice(0, 6);
 
   // ---------- Dateien ----------
   const urls = new Map(); // id -> {url, bis}; url null = gibt es nicht

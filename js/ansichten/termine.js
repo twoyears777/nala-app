@@ -35,7 +35,8 @@
       const { d, heute, faellig } = N.lage();
       return h`<div class="umschalter" role="group" aria-label="Darstellung"><button type="button" data-tu="terminart" data-art="liste" data-k="al" aria-pressed="${art === 'liste'}">Liste</button><button type="button" data-tu="terminart" data-art="monat" data-k="am" aria-pressed="${art === 'monat'}">Monat</button></div>
       ${art === 'monat' ? kalender(d, faellig, heute) : liste(d, faellig, heute)}
-      ${faellig.length || d.medikamente.length ? h`<button type="button" class="breitknopf" data-tu="erinnern">${N.symbol('glocke')}<span><b>Erinnerungen aufs Handy</b><small>Alles in deinen Kalender übernehmen, damit er dich erinnert</small></span>${N.symbol('weiter')}</button>` : ''}`;
+      ${N.mitteilungen.moeglich() && !N.mitteilungen.an() ? h`<button type="button" class="breitknopf" data-tu="mitteilungenAn">${N.symbol('glocke')}<span><b>Mitteilungen einschalten</b><small>Das Handy meldet sich, wenn etwas Wichtiges ansteht</small></span>${N.symbol('weiter')}</button>` : ''}
+      ${faellig.length || d.medikamente.length ? h`<button type="button" class="breitknopf" data-tu="erinnern">${N.symbol('kalender')}<span><b>In den Handy-Kalender</b><small>Alle Termine als Datei für deinen Kalender</small></span>${N.symbol('weiter')}</button>` : ''}`;
     },
   };
   N.tu.terminart = (el) => { art = el.dataset.art; N.merker.schreiben('terminart', art); N.neuZeichnen(); };
@@ -74,7 +75,7 @@
   };
   N.tu.erinnern = () => {
     const { d, heute, faellig } = N.lage(), aktiv = d.medikamente.filter((m) => ['aktiv', 'geplant'].includes(L.medStatus(m, heute)));
-    const b = U.blatt({ titel: 'Erinnerungen aufs Handy', klasse: 'klein', inhalt: () => h`<p>Diese App kann von sich aus keine Mitteilungen schicken. Dein Kalender kann es: Lade die Datei und öffne sie auf dem Handy.</p>
+    const b = U.blatt({ titel: 'In den Handy-Kalender', klasse: 'klein', inhalt: () => h`<p>Lade die Datei und öffne sie auf dem Handy. Dann stehen die Termine auch in deinem Kalender und er erinnert dich.</p>
       <ul class="auswahl"><li><label><input type="checkbox" id="ics-termine" ${faellig.length ? h`checked` : h`disabled`}><span><b>Termine, Impfungen, Pflege</b><small>${faellig.length === 1 ? '1 Eintrag' : `${faellig.length} Einträge`}</small></span></label></li><li><label><input type="checkbox" id="ics-med" ${aktiv.length ? h`checked` : h`disabled`}><span><b>Medikamente</b><small>${aktiv.length ? 'Zu jeder Uhrzeit, wiederkehrend' : 'Keine aktiven Medikamente'}</small></span></label></li></ul>
       <p class="hinweistext">Änderst du später etwas, lade die Datei noch einmal. Alte Erinnerungen an Medikamente löschst du vorher im Kalender, sonst kommen sie weiter.</p>`, fuss: h`<button type="button" class="knopf haupt" data-los>Kalenderdatei laden</button>` });
     N.$('[data-los]', b.el).onclick = () => {

@@ -22,7 +22,7 @@
       ${r('futter', 'napf', 'Futter', p.futter || 'Tagesmenge als Richtwert berechnen')}
       ${r('sicherung', 'sicherung', 'Sicherung', S.zustand().text)}</ul>
       <h2 class="gruppe">Einstellungen</h2>
-      <ul class="liste"><li class="zeile"><label class="schalter" for="tonschalter"><span>${N.symbol(N.klang?.an === false ? 'tonAus' : 'tonAn')} Töne</span><input type="checkbox" role="switch" id="tonschalter" ${N.klang?.an === false ? '' : h`checked`}></label></li>
+      <ul class="liste">${N.mitteilungen.zeile()}<li class="zeile"><label class="schalter" for="tonschalter"><span>${N.symbol(N.klang?.an === false ? 'tonAus' : 'tonAn')} Töne</span><input type="checkbox" role="switch" id="tonschalter" ${N.klang?.an === false ? '' : h`checked`}></label></li>
         <li class="zeile"><fieldset class="darstellung"><legend>${N.symbol('halb')} Darstellung</legend><div class="wahlreihe">${[['auto', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']].map(([w, t]) => h`<label class="wahl"><input type="radio" name="darstellung" id="darstellung-${w}" value="${w}" ${N.darstellung.wahl === w ? h`checked` : ''}><span>${t}</span></label>`)}</div></fieldset></li>
         ${U.zeile({ symbol: 'schluessel', titel: 'Kennwort ändern', tu: 'kennwort', rechts: N.symbol('weiter') })}${U.zeile({ symbol: 'hinaus', titel: 'Abmelden', unter: 'Entfernt alle Einträge von diesem Gerät', tu: 'abmelden' })}</ul>`;
   };
