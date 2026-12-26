@@ -26,7 +26,7 @@
     netz: 'Keine Verbindung zum Server. Bitte Internet prüfen und noch einmal versuchen.', zeit: 'Der Server antwortet nicht. Bitte später noch einmal versuchen.', server: 'Auf dem Server ist etwas schiefgegangen. Bitte später noch einmal versuchen.',
     voll: 'Der Speicher auf dem Server ist voll. Lösche alte Fotos oder Dokumente.', zu_gross: 'Das ist zu groß zum Speichern.', typ: 'Möglich sind Fotos (JPEG, PNG, WebP, GIF) und PDF-Dateien.', ungueltig: 'Der Server hat diese Angaben nicht angenommen.',
     zu_oft: 'Zu viele Versuche. Bitte 15 Minuten warten und dann noch einmal versuchen.', abgemeldet: 'Du bist abgemeldet. Bitte melde dich neu an.', kennwort_laenge: 'Das Kennwort muss 10 bis 72 Zeichen haben.', nicht_eingerichtet: 'Die App ist noch nicht eingerichtet.', falsch: 'Das stimmt nicht.',
-    push: 'Die Mitteilung kam auf diesem Handy nicht an. Bitte später noch einmal versuchen.', push_voll: 'Auf zu vielen Geräten sind schon Mitteilungen eingeschaltet.',
+    push_voll: 'Auf zu vielen Geräten sind schon Mitteilungen eingeschaltet.',
     ki_aus: 'Der Nala-Check ist noch nicht freigeschaltet.', ki_grenze: 'Für heute oder diesen Monat sind genug Checks gemacht. Bitte später noch einmal versuchen.',
   };
   const mitText = (code) => new Speicherfehler(TEXTE[code] || TEXTE.server, code);

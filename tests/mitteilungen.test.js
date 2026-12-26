@@ -74,8 +74,7 @@ test('einschalten, Uhrzeit aendern, ausschalten, abmelden', async () => {
 });
 test('abgelehnt, Stoerung, ohne Netz', async () => {
   let N = H.neu(), s = await handy(N, { antwort: 'denied' }); await schalter(s); await gemeldet(s, /gesperrt/); assert.equal(await an(s), false); assert.equal(N.push.size, 0);
-  N = H.neu(); s = await handy(N); N.pushFehler = true; await schalter(s); await gemeldet(s, /kam auf diesem Handy nicht an/); assert.equal(await an(s), false);
-  N.pushFehler = false; N.stoerung = () => 'netz'; await schalter(s); await gemeldet(s, /Keine Verbindung/); assert.equal(await an(s), false); N.stoerung = null;
+  N = H.neu(); s = await handy(N); N.stoerung = () => 'netz'; await schalter(s); await gemeldet(s, /Keine Verbindung/); assert.equal(await an(s), false); N.stoerung = null;
   await schalter(s); await gemeldet(s, /Mitteilungen sind an/); N.stoerung = () => 'netz'; await schalter(s); await gemeldet(s, /Mitteilungen sind aus/); assert.equal(await an(s), false, 'ohne Netz trotzdem aus');
   const alt = await H.geraet(br, web, H.neu(), { url: '#mehr' }); await alt.context().addInitScript(() => { delete window.PushManager; }); await alt.reload(); await alt.waitForSelector('.mitteilungen'); assert.equal(await alt.locator('#mitteilungsschalter').count(), 0); assert.match(await alt.textContent('.mitteilungen'), /kann keine Mitteilungen/);
 });

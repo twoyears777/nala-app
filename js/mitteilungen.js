@@ -20,7 +20,7 @@
     if (abo && !passt(abo, k)) { await abo.unsubscribe(); abo = null; }
     try { abo = abo || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k }); } catch (e) { console.warn(e); throw fehler('Das Handy hat die Mitteilungen nicht eingeschaltet. Bitte Internet prüfen und noch einmal versuchen.'); }
     const { endpoint, keys } = abo.toJSON();
-    try { await S.push.an({ endpoint, keys }, uhrzeit); } catch (e) { if (e.code === 'push') await abo.unsubscribe().catch(() => {}); throw e; }
+    await S.push.an({ endpoint, keys }, uhrzeit);
     N.merker.schreiben(MERK, { uhrzeit, fuer: S.sitzungskuerzel(), am: Date.now() });
   };
   const trennen = async () => { const abo = await (await navigator.serviceWorker.getRegistration())?.pushManager?.getSubscription(); if (abo) { const { endpoint } = abo; await abo.unsubscribe(); return endpoint; } return null; };
@@ -37,7 +37,7 @@
     if (e === 'denied') throw fehler('Mitteilungen sind für diese App gesperrt. Erlaube sie in den Einstellungen vom Handy unter „Apps“ oder „Mitteilungen“, dann klappt es hier.');
     if (e !== 'granted') return;
     await verbinden(M.uhrzeit());
-    U.meldung('Mitteilungen sind an. Gleich kommt eine zur Probe.');
+    U.meldung('Mitteilungen sind an. In 30 Sekunden kommt eine zur Probe, du kannst die App so lange verlassen.');
   });
   M.ausschalten = () => arbeiten(async () => {
     N.merker.schreiben(MERK, null);

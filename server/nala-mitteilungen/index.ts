@@ -5,6 +5,7 @@ import { neuesPaar, oeffentlich, senden, zielGueltig, type Abo, type Paar } from
 // App und Server rechnen mit derselben Logik, hier auf einen festen Stand gelegt. Aendert sich js/logik.js: Stand anpassen und neu veroeffentlichen (tests/mitteilungen.test.js achtet darauf).
 import "https://raw.githubusercontent.com/twoyears777/nala-app/afec39f1000e13c43a65d17c469948889935817c/js/logik.js";
 
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }; // laesst die Funktion nach der Antwort weiterarbeiten
 type Wert = Record<string, unknown>;
 type Mitteilung = { schluessel: string; titel: string; text: string; dauer: number };
 type Logik = { zeitGueltig(s: string): boolean; mitteilungen(d: unknown, heute: string, jetzt: string, morgens: string): Mitteilung[] };
@@ -32,6 +33,12 @@ const schicken = async (abo: Abo, m: Mitteilung, paar: Paar) => {
   console.error("Mitteilung", new URL(abo.endpoint).hostname, status);
   if (status === 404 || status === 410) await ruf("nala_push_aus", { p_endpoint: abo.endpoint });
   return false;
+};
+
+const probe = async (abo: Abo) => {
+  const paar = await paarHolen();
+  await new Promise((r) => setTimeout(r, 30000));
+  await schicken(abo, { schluessel: "an", titel: "Mitteilungen sind an", text: "Morgens erfährst du hier, wenn Zeckenschutz, Entwurmung, eine Impfung oder ein Termin ansteht.", dauer: 600 }, paar);
 };
 
 const takt = async () => {
@@ -74,11 +81,8 @@ async function bearbeiten(req: Request) {
       if (!zielGueltig(abo.endpoint) || !/^[\w-]{87}=?$/.test(abo.p256dh) || !/^[\w-]{22}(==)?$/.test(abo.auth) || !L.zeitGueltig(uhrzeit)) throw new Abbruch("ungueltig");
       const e = await ruf("nala_push_an", { p_token: sitzung, p_endpoint: abo.endpoint, p_p256dh: abo.p256dh, p_auth: abo.auth, p_uhrzeit: uhrzeit });
       if (e === "voll") throw new Abbruch("push_voll", 429);
-      // Neues Geraet: gleich eine schicken, damit man sieht, dass es klappt
-      if (e === "neu" && !(await schicken(abo, { schluessel: "an", titel: "Mitteilungen sind an", text: `Morgens um ${uhrzeit} Uhr erfährst du hier, wenn Zeckenschutz, Entwurmung, eine Impfung oder ein Termin ansteht.`, dauer: 600 }, await paarHolen()))) {
-        await ruf("nala_push_aus", { p_endpoint: abo.endpoint });
-        throw new Abbruch("push", 502);
-      }
+      // Neues Geraet: eine zur Probe, erst nach 30 Sekunden, damit man die App vorher verlassen kann
+      if (e === "neu") EdgeRuntime.waitUntil(probe(abo).catch((x) => console.error("Probe", x)));
       return antwort({ ok: true });
     }
     case "push-aus":
