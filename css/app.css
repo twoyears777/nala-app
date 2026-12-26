@@ -186,3 +186,5 @@ input::placeholder,textarea::placeholder{color:var(--leise);opacity:.75}input[ty
 @media(prefers-reduced-motion:reduce){.checklauf i{animation:none}}
 /* Wirkdauer beim Zeckenschutz */
 .schutz{display:block}.schutz.gut{color:var(--gut)}.schutz.rot{color:var(--akzent)}
+/* Sehr lange Woerter ohne Leerzeichen */
+dd,.steckkopf div,.leer p,.vorschlaege button,.blatt p,.kopfzeile h2,.seitenkopf h1{overflow-wrap:anywhere;min-width:0}

@@ -47,7 +47,7 @@
       const aktiv = document.activeElement, k = haupt.contains(aktiv) && aktiv !== haupt ? aktiv.dataset.k || aktiv.id : null, offen = $$('details', haupt).map((x) => x.open);
       haupt.innerHTML = letztesHtml = html;
       const details = $$('details', haupt); if (details.length === offen.length) details.forEach((x, i) => { x.open = offen[i]; });
-      if (k) (N.$(`[data-k="${CSS.escape(k)}"]`, haupt) || document.getElementById(k))?.focus({ preventScroll: true });
+      if (k) (N.$(`[data-k="${CSS.escape(k)}"]`, haupt) || document.getElementById(k) || haupt).focus({ preventScroll: true });
       a.danach?.();
     }
     a.immer?.();
@@ -116,11 +116,21 @@
     else N.merker.schreiben('entwurf', null); // Eintrag gibt es nicht mehr
   };
 
+  /** Sitzung zu Ende, waehrend ein Formular offen ist: nach dem Anmelden geht es dort weiter */
+  const formularBeiEnde = () => {
+    const o = U.offenesFormular;
+    if (!o || S.angemeldet()) return;
+    o.behalten = S.rausgeworfen() && o.beruehrt;
+    if (o.behalten) { U.entwurfMerken(); warten = N.merker.lesen('entwurf'); } else o.beruehrt = false;
+    o.blatt.zu(true);
+    if (o.behalten) setTimeout(() => U.meldung('Bitte melde dich neu an. Dein angefangener Eintrag ist danach wieder da.'), 0);
+  };
+
   // ---------- Offline-Dateien und neue Versionen (sw.js) ----------
   // Neue Versionen kommen still: geladen im Hintergrund, übernommen beim Start oder sobald die App in den Hintergrund geht.
   // Nie, solange etwas offen ist (Formular, Blatt, Rückgängig-Meldung, getipptes Kennwort, Dateiauswahl).
   let beruehrt = false, dateiwahl = false;
-  const frei = () => !dateiwahl && !U.offenesFormular && !$('dialog[open]') && !$('.meldung:not([hidden])')
+  const frei = () => !dateiwahl && !(S.fluechtig && S.zustand().offen) && !U.offenesFormular && !$('dialog[open]') && !$('.meldung:not([hidden])')
     && ![...document.querySelectorAll('input[type=password],input[type=text],input[type=search],textarea')].some((x) => !x.readOnly && x.value);
   const dienstStarten = async () => {
     if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
@@ -156,7 +166,7 @@
     N.fuelle($('#tabs'), [['nala', 'Nala', 'pfote'], ['termine', 'Termine', 'kalender'], ['gesundheit', 'Gesundheit', 'herz'], ['tagebuch', 'Tagebuch', 'buch'], ['mehr', 'Mehr', 'mehr']].map(([id, t, sy]) => h`<a href="#${id}" data-tab="${id}">${N.symbol(sy)}<span>${t}</span></a>`));
     N.fuelle($('#buehnenknoepfe [data-tu=suche]'), N.symbol('suche')); N.fuelle($('#buehnenknoepfe [data-tu=gehe]'), N.symbol('notfall'));
     punkteBauen(); N.neuZeichnen();
-    S.starten(() => { N.neuZeichnen(); entwurfOeffnen(); });
+    S.starten(() => { formularBeiEnde(); N.neuZeichnen(); entwurfOeffnen(); });
     // Erst die Seite zeigen, dann das grosse Modell laden
     requestAnimationFrame(() => setTimeout(hundStarten, 30));
     if (document.readyState === 'complete') setTimeout(dienstStarten, 500); else addEventListener('load', () => setTimeout(dienstStarten, 500), { once: true });

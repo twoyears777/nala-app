@@ -1,8 +1,8 @@
 // Nala-Check: Fotos und Gesundheitsdaten an Claude, zurueck kommt eine geordnete Einschaetzung.
 // Der Schluessel liegt nur als Geheimnis NALA_ANTHROPIC_API_KEY auf dem Server. Ohne ihn bleibt die Funktion in der App unsichtbar.
-import Anthropic from "npm:@anthropic-ai/sdk@1";
+import Anthropic from "npm:@anthropic-ai/sdk@1.25.0";
 import { Buffer } from "node:buffer";
-import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.121.0";
 
 const SCHLUESSEL = Deno.env.get("NALA_ANTHROPIC_API_KEY") ?? "";
 export const KI_AN = SCHLUESSEL.length > 20;
@@ -58,8 +58,8 @@ function zusammenstellen(alle: Eintrag[], heute: string) {
     impfungen: nach(von("impfungen")).slice(-30).map((i) => nur(i, "name", "datum", "naechste", "notiz")),
     medikamente: medis.map((m) => nur(m, "name", "dosis", "grund", "start", "ende", "alleTage", "zeiten", "pausiert", "notiz")),
     gegebeneDosen: Object.fromEntries(medis.map((m) => [m.name, von("tage").filter((t) => t.id >= vorTagen(14)).reduce((n, t) => n + Object.entries(t.gaben ?? {}).filter(([k, v]) => v && k.startsWith(m.id + "_")).length, 0) + " in den letzten 14 Tagen abgehakt"])),
-    befunde: von("befunde").map((b) => nur(b, "art", "name", "seit", "vorbei", "notiz")),
-    pflege: von("pflege").map((p) => ({ ...nur(p, "titel", "gruppe", "mittel", "notiz"), alle: `${p.anzahl} ${p.einheit}`, ...(p.von && p.bis ? { nurInMonaten: `${p.von} bis ${p.bis}, sonst gewollte Pause` } : {}), geplantAb: p.ab, zuletzt: (p.verlauf ?? []).slice(-5) })),
+    befunde: von("befunde").slice(0, 100).map((b) => nur(b, "art", "name", "seit", "vorbei", "notiz")),
+    pflege: von("pflege").slice(0, 100).map((p) => ({ ...nur(p, "titel", "gruppe", "mittel", "notiz"), alle: `${p.anzahl} ${p.einheit}`, ...(p.von && p.bis ? { nurInMonaten: `${p.von} bis ${p.bis}, sonst gewollte Pause` } : {}), geplantAb: p.ab, zuletzt: (p.verlauf ?? []).slice(-5) })),
     tagebuch: nach(von("tagebuch").filter((t) => t.datum >= jahr)).slice(-120).map((t) => nur(t, "datum", "art", "titel", "staerke", "text", "minuten")),
     termine: nach(von("termine").filter((t) => t.datum >= jahr)).slice(-40).map((t) => nur(t, "datum", "art", "titel", "erledigt", "ergebnis", "notiz")),
   };
@@ -86,12 +86,12 @@ export async function einschaetzen(db: SupabaseClient, id: string, fotos: string
     if (r.error || !/^image\/(jpeg|png|webp|gif)$/.test(r.data.type)) { if (pflicht) throw new Error("Foto fehlt"); return []; }
     return [{ type: "image", source: { type: "base64", media_type: r.data.type as "image/jpeg", data: Buffer.from(await r.data.arrayBuffer()).toString("base64") } }];
   };
-  const [jetzt, damals] = await Promise.all([Promise.all(fotos.map((f) => bild(f, true))), Promise.all((fotos.length ? frueher?.fotos ?? [] : []).slice(0, 2).map((f: string) => bild(f, false)))]);
+  const [jetzt, damals] = await Promise.all([Promise.all(fotos.map((f) => bild(f, true))), Promise.all((fotos.length ? frueher?.fotos ?? [] : []).filter((f: unknown) => typeof f === "string" && /^[0-9a-f]{32}$/.test(f)).slice(0, 2).map((f: string) => bild(f, false)))]);
   const inhalt: Anthropic.Beta.BetaContentBlockParam[] = [];
   if (damals.flat().length) inhalt.push({ type: "text", text: `Zum Vergleich, Fotos der früheren Einschätzung vom ${frueher!.am.slice(0, 10)}:` }, ...damals.flat());
   inhalt.push({ type: "text", text: jetzt.length ? "Aktuelle Fotos von heute:" : "Diesmal gibt es keine Fotos, nur die Einträge." }, ...jetzt.flat());
   if (frueher) inhalt.push({ type: "text", text: `<fruehere_einschaetzung>${JSON.stringify(nur(frueher, "am", "gesamt", "kurz", "bereiche", "tun"))}</fruehere_einschaetzung>` });
-  inhalt.push({ type: "text", text: `<eintraege>${JSON.stringify(zusammenstellen(alle, heute))}</eintraege>` });
+  inhalt.push({ type: "text", text: `<eintraege>${JSON.stringify(zusammenstellen(alle, heute)).slice(0, 200_000)}</eintraege>` });
   if (frage) inhalt.push({ type: "text", text: `<worauf_besonders_achten>${frage}</worauf_besonders_achten>` });
   inhalt.push({ type: "text", text: "Gib jetzt deine Gesamteinschätzung." });
 

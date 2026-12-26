@@ -29,14 +29,14 @@ test('Pflege: Saison mit Pause', () => {
   assert.equal(n({ verlauf: ['2027-04-20'] }, '2027-05-02'), '2027-07-20', 'kurz vor dem Start gegeben'); assert.equal(n({ ab: '2027-06-10' }, '2027-06-10'), '2027-09-10');
   const w = { von: '10', bis: '03' }; assert.equal(n({ ...w, ab: '2026-06-01' }, '2026-06-01'), '2026-10-01'); assert.equal(n({ ...w, verlauf: ['2026-12-20'] }, '2027-01-05'), '2027-03-20'); assert.equal(n({ ...w, verlauf: ['2026-09-20'] }, '2027-01-05'), '2026-12-20'); assert.equal(n({ ...w, verlauf: ['2026-02-01'] }, '2027-02-05'), '2026-10-01');
   assert.equal(n({ von: '01', bis: '12' }, '2027-11-01'), '2027-03-26', 'alle Monate = ganzjaehrig'); assert.equal(n({ von: '04', bis: '03' }, '2027-11-01'), '2027-03-26');
-  assert.equal(L.saisonText(z), 'Mai bis Oktober'); const f = L.faelligkeiten({ pflege: [{ ...z, id: 'z', titel: 'Z' }] }, '2026-12-26')[0]; assert.equal(f.pause, true); assert.equal(f.status, 'spaeter');
+  assert.equal(L.saisonText(z), 'Mai bis Oktober'); const f = L.faelligkeiten({ pflege: [{ ...z, id: 'z', titel: 'Z' }] }, '2026-12-26')[0]; assert.equal(f.pauseBis, '2027-05-01'); assert.equal(f.status, 'spaeter');
   assert.equal(L.pruefen('pflege', { ...z, titel: 'Z', von: '13' }).von, undefined);
 });
 test('Pflege: Schutz wirkt auch in der Pause weiter', () => {
   const z = { titel: 'Zecken- und Flohschutz', anzahl: 3, einheit: 'monate', von: '04', bis: '09', ab: '2027-04-01', verlauf: ['2027-06-10', '2027-09-10'] };
   assert.deepEqual(L.schutz(z, '2027-11-05'), { bis: '2027-12-10', aktiv: true }); assert.equal(L.schutz(z, '2027-12-10').aktiv, true); assert.equal(L.schutz(z, '2027-12-11').aktiv, false); assert.equal(L.pflegeNaechste(z, '2027-11-05'), '2028-04-01');
   assert.equal(L.schutz({ ...z, verlauf: [] }, '2027-11-05'), null); assert.equal(L.schutz({ ...z, schutz: 'nein' }, '2027-11-05'), null);
-  for (const [t, ja] of [['Zeckentablette', 1], ['Flöhe vorbeugen', 1], ['Nach Zecken absuchen', 0], ['Entwurmung oder Kotprobe', 0], ['Fell bürsten', 0]]) assert.equal(L.hatSchutz({ titel: t }), !!ja, t);
+  for (const [t, ja] of [['Zeckentablette', 1], ['Flöhe vorbeugen', 1], ['Nach Zecken absuchen', 0], ['Zecken-Check', 0], ['Zecken ziehen', 0], ['Flohkamm benutzen', 0], ['Zeckenhalsband kontrollieren', 0], ['Zeckenschutz nach Tierarztbesuch', 1], ['Entwurmung oder Kotprobe', 0], ['Fell bürsten', 0]]) assert.equal(L.hatSchutz({ titel: t }), !!ja, t);
   assert.equal(L.hatSchutz({ titel: 'Halsband', schutz: 'ja' }), true); assert.equal(L.pruefen('pflege', { ...z, schutz: 'ja' }).schutz, 'ja');
 });
 test('Pflege: Wiederholung', () => {
@@ -112,4 +112,15 @@ test('S1 Einspielen mischt', () => {
 test('K3 und K13 Kalender: Ueberfaelliges nach 9 Uhr auf morgen, CR maskiert', () => {
   const f = [{ typ: 'pflege', id: 'p', titel: 'Fell\rbuersten', datum: '2026-12-20', tage: -6 }], um = (z) => L.ics(f, [], h, 'Nala', new Date(`${h}T${z}:00+01:00`));
   assert.match(um('07:00'), /20261226/); assert.match(um('10:00'), /20261227/); assert.ok(!/\r(?!\n)/.test(um('10:00')));
+});
+
+test('Rufnummer: nur die erste, nie eine zusammengeklebte', () => {
+  for (const [a, b] of [['0711 123456 / 0172 9876543', '0711123456'], ['0711 123456 (Mo-Fr 8-18 Uhr)', '0711123456'], ['+49 (0)711 1234-0', '+4971112340'], ['(0711) 123456', '0711123456'], ['0711 / 123456', '0711123456'], ['Tel. 0711 123456, privat 0172 1', '0711123456'], ['+49 (711) 123456', '+49711123456'], ['0711 1234 - 0', '071112340'], ['112', '112'], ['0711 123456 0172 9876543', ''], ['abc', ''], [undefined, '']]) assert.equal(L.rufnummer(a), b, String(a));
+});
+test('Kleinigkeiten aus der Pruefung', () => {
+  assert.equal(L.alterText('2026-12-23', '2026-12-26'), '3 Tage'); assert.equal(L.geld('0.500'), 0.5); assert.equal(L.geld('1.250'), 1250);
+  const m = { id: 'm', name: 'M', start: '2026-12-01', alleTage: 1, zeiten: ['08:00'] }, neu = { ...m, ...L.planWechsel(m, { ...m, ende: '2026-12-20' }, '2026-12-26') };
+  assert.equal(L.gaben([neu], null, '2026-12-20').length, 1); assert.equal(L.gaben([neu], null, '2026-12-22').length, 0, 'nach dem letzten Tag nichts offen');
+  const f = (o) => L.ics([{ id: 'x', schluessel: 'x', titel: 'X', datum: '2026-12-26', ...o }], [], '2026-12-26', 'Nala', new Date(L.heute() === '2026-12-26' ? Date.now() : '2026-12-26T12:00:00'));
+  assert.match(f({ quelle: 'termine' }), /VALUE=DATE:20261226/, 'ein Termin bleibt auf seinem Tag');
 });

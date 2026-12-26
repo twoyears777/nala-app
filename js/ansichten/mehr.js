@@ -4,7 +4,7 @@
   const { h } = N, L = N.logik, S = N.speicher, U = N.ui;
   const GIFT = [['Baden-Württemberg', 'Freiburg', '0761 19240'], ['Bayern', 'München', '089 19240'], ['Berlin, Brandenburg', 'Berlin', '030 19240'], ['Nordrhein-Westfalen', 'Bonn', '0228 19240'], ['Bremen, Hamburg, Niedersachsen, Schleswig-Holstein', 'Göttingen', '0551 19240'], ['Hessen, Rheinland-Pfalz, Saarland', 'Mainz', '06131 19240'], ['Mecklenburg-Vorpommern, Sachsen, Sachsen-Anhalt, Thüringen', 'Erfurt', '0361 730730']];
   const REGISTER = [['TASSO', '06190 937300'], ['FINDEFIX', '0228 6049635']];
-  const wahl = (nr) => { const n = String(nr).replace(/\(0\)/g, '').replace(/[^\d+]/g, ''); return n.length >= 3 ? n : ''; };
+  const wahl = L.rufnummer;
   const anruf = (nr, klasse = 'knopf') => (wahl(nr) ? h`<a class="${klasse}" href="tel:${wahl(nr)}">${N.symbol('telefon')} ${nr}</a>` : h`<span>${nr}</span>`);
   const paar = (a, b) => (b ? h`<div><dt>${a}</dt><dd class="umbruch">${b}</dd></div>` : '');
   const GESCHLECHT = { weiblich: 'Hündin', maennlich: 'Rüde' };

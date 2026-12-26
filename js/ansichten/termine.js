@@ -76,7 +76,7 @@
     const { d, heute, faellig } = N.lage(), aktiv = d.medikamente.filter((m) => ['aktiv', 'geplant'].includes(L.medStatus(m, heute)));
     const b = U.blatt({ titel: 'Erinnerungen aufs Handy', klasse: 'klein', inhalt: () => h`<p>Diese App kann von sich aus keine Mitteilungen schicken. Dein Kalender kann es: Lade die Datei und öffne sie auf dem Handy.</p>
       <ul class="auswahl"><li><label><input type="checkbox" id="ics-termine" ${faellig.length ? h`checked` : h`disabled`}><span><b>Termine, Impfungen, Pflege</b><small>${faellig.length === 1 ? '1 Eintrag' : `${faellig.length} Einträge`}</small></span></label></li><li><label><input type="checkbox" id="ics-med" ${aktiv.length ? h`checked` : h`disabled`}><span><b>Medikamente</b><small>${aktiv.length ? 'Zu jeder Uhrzeit, wiederkehrend' : 'Keine aktiven Medikamente'}</small></span></label></li></ul>
-      <p class="hinweistext">Änderst du später etwas, lade die Datei noch einmal.</p>`, fuss: h`<button type="button" class="knopf haupt" data-los>Kalenderdatei laden</button>` });
+      <p class="hinweistext">Änderst du später etwas, lade die Datei noch einmal. Alte Erinnerungen an Medikamente löschst du vorher im Kalender, sonst kommen sie weiter.</p>`, fuss: h`<button type="button" class="knopf haupt" data-los>Kalenderdatei laden</button>` });
     N.$('[data-los]', b.el).onclick = () => {
       const t = N.$('#ics-termine', b.el).checked, m = N.$('#ics-med', b.el).checked;
       if (!t && !m) return U.meldung('Bitte etwas ankreuzen.');

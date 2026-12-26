@@ -64,12 +64,21 @@
   /** Geldbetrag auf Cent genau. Anders als bei L.zahl ist der Punkt vor drei Ziffern ein Tausenderpunkt: 1.250 = 1250. */
   L.geld = (v) => {
     const s = typeof v === 'string' ? v.replace(/[\s€]/g, '') : v;
-    const n = L.zahl(typeof s === 'string' && /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
+    const n = L.zahl(typeof s === 'string' && /^[1-9]\d{0,2}(\.\d{3})+$/.test(s) ? s.replace(/\./g, '') : s);
     return n === null ? null : Math.round(n * 100) / 100;
   };
   L.zahlText = (n, stellen = 1) => new Intl.NumberFormat('de-DE', { maximumFractionDigits: stellen }).format(n);
   L.kg = (n) => `${L.zahlText(n, 2)} kg`;
   L.euro = (n) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n);
+
+  /** Waehlbare Nummer aus einem frei getippten Feld: nur die erste, ohne Sprechzeiten oder eine zweite Nummer dahinter. '' = keine. */
+  L.rufnummer = (v) => {
+    const ziffern = (s) => s.replace(/\D/g, '').length;
+    let s = String(v ?? '').replace(/\(0\)/g, '').replace(/^[^\d+]*/, '');
+    for (const m of s.matchAll(/[a-zäöüß,;|\n(]|\s*\/\s*(?=\+|0\d\d)|\s+[–-]\s+(?=\+|0\d\d)|\s\+/gi)) if (ziffern(s.slice(0, m.index)) >= 6) { s = s.slice(0, m.index); break; }
+    const n = (s[0] === '+' ? '+' : '') + s.replace(/\D/g, '');
+    return ziffern(n) >= 3 && ziffern(n) <= 15 ? n : '';
+  };
 
   // ---------- Alter ----------
   L.alter = (geb, heute) => {
@@ -83,6 +92,7 @@
     const a = L.alter(geb, heute);
     if (!a) return '';
     const vor = ungefaehr ? 'etwa ' : '';
+    if (a.tage < 7) return vor + mz(a.tage, 'Tag', 'Tage');
     if (a.gesamtMonate < 4) return vor + mz(Math.floor(a.tage / 7), 'Woche', 'Wochen');
     if (a.jahre === 0) return vor + mz(a.monate, 'Monat', 'Monate');
     return vor + mz(a.jahre, 'Jahr', 'Jahre') + (a.monate && !ungefaehr ? `, ${mz(a.monate, 'Monat', 'Monate')}` : '');
@@ -130,7 +140,8 @@
   L.SAMMLUNGEN = Object.keys(L.SCHEMA);
   L.MAX_FOTOS = 20;
   /** Stand eines Nala-Checks. Der Server hat hoechstens 150 s, danach kommt nichts mehr. */
-  L.checkStand = (b, jetzt = Date.now()) => (b.status === 'laeuft' && !(jetzt - Date.parse(b.am) < 240000) ? 'fehler' : b.status);
+  /** seit: Millisekunden, seit dieses Geraet ihn laufen sieht. Die Uhr des Geraets kann falsch gehen und zaehlt deshalb nur grob. */
+  L.checkStand = (b, seit = 0, jetzt = Date.now()) => (b.status === 'laeuft' && (seit > 240000 || !(jetzt - Date.parse(b.am) < 18e5)) ? 'fehler' : b.status);
   const MAX_VERLAUF = 5000; // bei taeglicher Pflege ueber 13 Jahre
   const wert = (f, v) => {
     if (v === null || v === undefined || v === '') return undefined;
@@ -190,8 +201,8 @@
     const tag = !letzte && !L.inSaison(p, p.ab) ? saisonStart(p, p.ab) : L.inSaison(p, d) ? d : saisonStart(p, d), start = heute ? saisonStart(p, heute) : tag;
     return tag < start ? start : tag;
   };
-  /** Wirkt die Gabe eine Zeit lang nach? Ausdruecklich eingestellt, sonst am Namen erkannt (nicht bei "Zecken absuchen"). */
-  L.hatSchutz = (p) => (p.schutz ? p.schutz === 'ja' : /zecke|floh|flöh/i.test(p.titel || '') && !/such|kontroll|entfern|zange|prüf/i.test(p.titel));
+  /** Wirkt die Gabe eine Zeit lang nach? Ausdruecklich eingestellt, sonst nur bei eindeutigem Namen. Im Zweifel nein: "Zecken-Check" schuetzt nicht. */
+  L.hatSchutz = (p) => (p.schutz ? p.schutz === 'ja' : /zecke|floh|flöh/i.test(p.titel || '') && /schutz|mittel|tablette|halsband|spot|ampulle|tropfen|vorbeug|prophyla/i.test(p.titel) && !/suchen|kontroll|entfern|prüf|check|kauf|bestell/i.test(p.titel));
   /** Bis wann die letzte Gabe wirkt, unabhaengig von der Saison: {bis, aktiv}. Der Abstand gilt als Wirkdauer. */
   L.schutz = (p, heute) => {
     const letzte = L.hatSchutz(p) && (p.verlauf || []).filter((x) => x <= heute).at(-1);
@@ -216,7 +227,7 @@
     const dazu = (o) => { o.tage = L.tageBis(heute, o.datum); o.status = L.status(o.tage); o.schluessel = `${o.quelle}-${o.id}`; l.push(o); };
     for (const t of d.termine || []) if (!t.erledigt) dazu({ quelle: 'termine', id: t.id, titel: t.titel, datum: t.datum, zeit: t.zeit, ort: t.ort, art: t.art || 'sonstiges', zone: null });
     for (const i of L.aktuelleImpfungen(d.impfungen || [])) if (i.naechste) dazu({ quelle: 'impfungen', id: i.id, titel: `Impfung: ${i.name}`, datum: i.naechste, art: 'impfung', zone: 'nacken' });
-    for (const p of d.pflege || []) dazu({ quelle: 'pflege', id: p.id, titel: p.titel, datum: L.pflegeNaechste(p, heute), art: p.gruppe || 'pflege', zone: p.zone || null, pause: !L.inSaison(p, heute), schutz: L.schutz(p, heute) });
+    for (const p of d.pflege || []) dazu({ quelle: 'pflege', id: p.id, titel: p.titel, datum: L.pflegeNaechste(p, heute), art: p.gruppe || 'pflege', zone: p.zone || null, pauseBis: L.inSaison(p, heute) ? null : saisonStart(p, heute), schutz: L.schutz(p, heute) });
     const g = d.profil && L.geburtstag(d.profil.geburtstag, heute);
     if (g && !d.profil.ungefaehr) dazu({ quelle: 'profil', id: 'nala', titel: `${d.profil.name || 'Nala'} wird ${g.wird}`, datum: g.datum, art: 'geburtstag', zone: null });
     return l.sort((a, b) => a.datum.localeCompare(b.datum) || (a.zeit || '99').localeCompare(b.zeit || '99') || a.titel.localeCompare(b.titel, 'de'));
@@ -235,7 +246,9 @@
   L.planWechsel = (alt, neu, heute) => {
     const a = planVon(alt), gestern = L.plusTage(heute, -1), frueher = alt.frueher || [];
     if (PLANFELDER.every((k) => JSON.stringify(a[k]) === JSON.stringify(planVon(neu)[k])) || a.start > gestern || frueher.at(-1)?.bis >= gestern) return { ...neu, frueher };
-    return { ...neu, frueher: [...frueher, { bis: gestern, ...a }] };
+    // Letzter Tag rueckwirkend gesetzt: danach war nichts mehr geplant
+    const bis = neu.ende && neu.ende < gestern && neu.ende >= a.start ? neu.ende : gestern;
+    return { ...neu, frueher: [...frueher, { bis, ...a }] };
   };
   /** Der Plan, der an diesem Tag galt */
   L.planAm = (m, tag) => { const p = (m.frueher || []).find((x) => tag <= x.bis); return p ? { ...m, ende: undefined, pausiert: undefined, ...p } : m; };
@@ -302,7 +315,7 @@
     for (const f of faellig) {
       // Ueberfaelliges auf heute legen, sonst erinnert der Kalender nie daran
       // (nach 9 Uhr auf morgen, denn die Erinnerung kommt um 9)
-      const tag = f.datum < heute ? (L.heute(jetzt) === heute && L.jetztZeit(jetzt) >= '09:00' ? L.plusTage(heute, 1) : heute) : f.datum, titel = f.quelle === 'profil' ? f.titel : `${name}: ${f.titel}`;
+      const tag = f.datum < heute || (f.datum === heute && ['pflege', 'impfungen'].includes(f.quelle)) ? (L.heute(jetzt) === heute && L.jetztZeit(jetzt) >= '09:00' ? L.plusTage(heute, 1) : heute) : f.datum, titel = f.quelle === 'profil' ? f.titel : `${name}: ${f.titel}`;
       if (f.zeit && f.datum >= heute) ereignis(f.schluessel, titel, [`DTSTART:${kompakt(tag, f.zeit)}`, `DTEND:${stundeSpaeter(tag, f.zeit)}`], '-PT2H', f.ort);
       else ereignis(f.schluessel, titel, [`DTSTART;VALUE=DATE:${kompakt(tag)}`, `DTEND;VALUE=DATE:${kompakt(L.plusTage(tag, 1))}`], 'PT9H', f.ort);
     }
@@ -338,7 +351,8 @@
   L.anwenden = (stand, a) => {
     if (!a.wert) return null;
     if (a.mischen) return { ...(stand || {}), gaben: { ...(stand?.gaben || {}), ...(a.wert.gaben || {}) } };
-    if (!a.basis) return a.wert;
+    // Steckbrief auf zwei Geraeten zum ersten Mal ausgefuellt: beides behalten
+    if (!a.basis) return a.sammlung === 'profil' && stand ? { ...stand, ...a.wert } : a.wert;
     if (!stand) return null;
     const aus = { ...stand };
     for (const k of new Set([...Object.keys(a.basis), ...Object.keys(a.wert)])) {

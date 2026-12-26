@@ -45,20 +45,24 @@ Eine einzige Adresse: `POST https://ooyidrnrxhbxlfohvxrm.supabase.co/functions/v
 | anmelden | kennwort | sitzung |
 | abmelden | | ok |
 | kennwort | alt, neu | ok (alle anderen Geräte abgemeldet) |
-| lesen | seit (0 = alles) | stand, eintraege: [{sammlung, id, wert oder null = gelöscht, fassung}] |
-| schreiben | aenderungen: höchstens 200 [{sammlung, id, wert oder null, mischen?}] | ergebnis: [{sammlung, id, fassung}], alles oder nichts |
+| lesen | seit (0 = alles) | stand, eintraege: [{sammlung, id, wert oder null = gelöscht, fassung, kennungen}] |
+| schreiben | aenderungen: höchstens 200 [{sammlung, id, wert oder null, mischen?, war?, kennung?}] | ergebnis: [{sammlung, id, fassung}], alles oder nichts |
 | datei-hoch | typ, groesse (höchstens 20 MB; jpeg, png, webp, gif, pdf) | id, url (dorthin PUT mit Content-Type) |
 | datei-urls | ids (höchstens 200) | urls: {id: Adresse, 24 h gültig} |
 | datei-weg | id | ok |
-Fehler: `{fehler}` mit 400 ungueltig / typ / kennwort_laenge / nicht_eingerichtet, 401 abgemeldet, 403 falsch, 413 zu_gross, 429 zu_oft (15 Min. Sperre), 507 voll, 500 server.
+Fehler: `{fehler}` mit 400 ungueltig / typ / kennwort_laenge / nicht_eingerichtet, 401 abgemeldet, 403 falsch, 409 konflikt, 413 zu_gross, 429 zu_oft (15 Min. Sperre), 507 voll, 500 server.
 `mischen: true` ergänzt bei `tage` nur die Felder in `gaben`. Es gibt genau einen Zugang, deshalb keinen Benutzernamen. Vergessenes Kennwort: neuer Einrichtungscode (setzt der Betreiber).
 
+Mehrere Geräte: `war` ist die Fassung, auf der eine Änderung beruht (0 = gab es nicht), `kennung` ihre eigene Nummer. Hat inzwischen ein anderes Gerät gespeichert oder ist die Kennung schon angewandt (nur die Antwort ging verloren), kommt 409 konflikt und nichts wird geschrieben. Die App liest dann neu, streicht schon Angewandtes aus der Warteschlange, führt zusammen (`L.anwenden`) und schickt noch einmal, beim vierten Mal ohne Vergleich. Beide Angaben sind freiwillig, damit ältere App-Fassungen weiter funktionieren.
+Bremsen: Fehlversuche je Art (Anmelden, Einrichten, Kennwort) höchstens 10 je Absender und 60 insgesamt in 15 Minuten. Vom Absender wird nur ein Hash gespeichert, der nach 15 Minuten beim nächsten Versuch verschwindet. Grenzen: 25.000 Einträge, 50 MB Text, 990 Dateien, 500 MB. `nala_datei_buchen` und `nala_ki_buchen` zählen und belegen in einem Schritt.
+Beendet der Server eine Sitzung, löscht die App ihre Kopie und behält nur Ungesendetes und einen angefangenen Eintrag bis zur nächsten Anmeldung.
+
 ## Updates
-Ein Push auf `main` ist eine Veröffentlichung: GitHub Pages liefert die neuen Dateien nach etwa ein bis zehn Minuten aus, die App lädt sie im Hintergrund und übernimmt sie still beim nächsten Start oder sobald sie in den Hintergrund geht (`dienstStarten` in js/app.js), nie bei offener Eingabe. Vorher immer `node werkzeug/fassung.js` und alle Tests. Weil Geräte eine Zeit lang noch die alte Fassung haben, müssen Server und Datenformat immer auch mit der vorherigen Fassung funktionieren.
+Ein Push auf `main` ist eine Veröffentlichung: GitHub Pages liefert die neuen Dateien nach etwa ein bis zehn Minuten aus, die App lädt sie im Hintergrund und übernimmt sie still beim nächsten Start oder sobald sie in den Hintergrund geht (`dienstStarten` in js/app.js), nie bei offener Eingabe. Jede Fassung hat im Service Worker ihren eigenen Speicher und löscht beim Übernehmen nur ältere. Vorher immer `node werkzeug/fassung.js` und alle Tests. Weil Geräte eine Zeit lang noch die alte Fassung haben, müssen Server und Datenformat immer auch mit der vorherigen Fassung funktionieren.
 
 ## Nala-Check (KI)
 `js/ansichten/check.js` startet mit `{tu:'bewerten', fotos:[höchstens 4 Datei-Kennungen], frage?}` -> `{id}` eine Auswertung. `server/nala/ki.ts` schickt Fotos und Gesundheitsdaten (ohne Chipnummer, Halter, Kontakte, Ausgaben, Orte, Dokumente) an Claude und schreibt das Ergebnis als Eintrag in die Sammlung `bewertungen` (`status`: laeuft, fertig, fehler). Es kommt über den normalen Abgleich an, auch wenn die App zwischendurch zu war. Fehler: 503 ki_aus, 429 ki_grenze (höchstens 5 am Tag, 40 im Monat, gezählt in `nala_ki`).
 Der Schlüssel liegt nur als Supabase-Geheimnis `NALA_ANTHROPIC_API_KEY`. Fehlt er, meldet `lesen` `ki: false` und die App zeigt die Funktion nicht.
 
 ## Pflege nur in bestimmten Monaten
-Eine Pflege-Aufgabe kann `von` und `bis` haben (Monat '01' bis '12', auch über den Jahreswechsel). Außerhalb ist Pause: `L.pflegeNaechste(p, heute)` legt alles, was in die Pause fällt oder vor ihr liegen blieb, auf den Ersten des nächsten Startmonats. Ohne die Felder gilt die Aufgabe ganzjährig. `L.schutz` sagt unabhängig davon, bis wann die letzte Gabe wirkt (Abstand = Wirkdauer). Ob eine Aufgabe das anzeigt, steht in `schutz` ('ja'/'nein'), sonst entscheidet der Name (Zecken, Flöhe).
+Eine Pflege-Aufgabe kann `von` und `bis` haben (Monat '01' bis '12', auch über den Jahreswechsel). Außerhalb ist Pause: `L.pflegeNaechste(p, heute)` legt alles, was in die Pause fällt oder vor ihr liegen blieb, auf den Ersten des nächsten Startmonats. Ohne die Felder gilt die Aufgabe ganzjährig. `L.schutz` sagt unabhängig davon, bis wann die letzte Gabe wirkt (Abstand = Wirkdauer). Ob eine Aufgabe das anzeigt, steht in `schutz` ('ja'/'nein'), sonst entscheidet der Name (Zecke oder Floh zusammen mit Schutz, Mittel, Halsband, Tablette und Ähnlichem).

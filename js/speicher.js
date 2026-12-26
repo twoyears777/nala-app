@@ -22,6 +22,7 @@
   class Speicherfehler extends Error { constructor(text, code) { super(text); this.code = code; } }
   S.Fehler = Speicherfehler;
   const TEXTE = {
+    konflikt: 'Das wurde gerade auf einem anderen Gerät geändert. Bitte gleich noch einmal versuchen.',
     netz: 'Keine Verbindung zum Server. Bitte Internet prüfen und noch einmal versuchen.', zeit: 'Der Server antwortet nicht. Bitte später noch einmal versuchen.', server: 'Auf dem Server ist etwas schiefgegangen. Bitte später noch einmal versuchen.',
     voll: 'Der Speicher auf dem Server ist voll. Lösche alte Fotos oder Dokumente.', zu_gross: 'Das ist zu groß zum Speichern.', typ: 'Möglich sind Fotos (JPEG, PNG, WebP, GIF) und PDF-Dateien.', ungueltig: 'Der Server hat diese Angaben nicht angenommen.',
     zu_oft: 'Zu viele Versuche. Bitte 15 Minuten warten und dann noch einmal versuchen.', abgemeldet: 'Du bist abgemeldet. Bitte melde dich neu an.', kennwort_laenge: 'Das Kennwort muss 10 bis 72 Zeichen haben.', nicht_eingerichtet: 'Die App ist noch nicht eingerichtet.', falsch: 'Das stimmt nicht.',
@@ -65,14 +66,20 @@
     const neu = schritte.map((x) => [...x]);
     if (!S.fluechtig) {
       try {
-        await vorgang('readwrite', (t) => neu.forEach((x) => { const [fach, tu, w] = x, q = t.objectStore(fach)[tu](...(tu === 'clear' ? [] : [w])); if (tu === 'add') q.onsuccess = () => { x[3] = q.result; }; }));
+        await vorgang('readwrite', (t) => neu.forEach((x) => {
+          const [fach, tu, w] = x;
+          if (tu === 'neuer') { // nur, wenn dort nichts Neueres liegt (ein anderer Tab kann weiter sein)
+            const f = t.objectStore(fach), q = f.get(w.k); q.onsuccess = () => { if ((q.result?.fassung || 0) > w.fassung) x[3] = q.result; else f.put(w); };
+            return;
+          }
+          const q = t.objectStore(fach)[tu](...(tu === 'clear' ? [] : [w])); if (tu === 'add') q.onsuccess = () => { x[3] = q.result; }; }));
       } catch (e) {
         console.warn('Ablage', e);
         throw e?.name === 'QuotaExceededError' ? new Speicherfehler('Der Speicher auf diesem Gerät ist voll. Mach etwas Platz frei und versuch es noch einmal.', 'geraet') : new Speicherfehler('Auf diesem Gerät lässt sich gerade nichts speichern. Bitte die App neu öffnen.', 'geraet');
       }
     }
     for (const [fach, tu, w, nr] of neu) {
-      if (tu === 'clear') M[fach].clear(); else if (tu === 'delete') M[fach].delete(w);
+      if (tu === 'clear') M[fach].clear(); else if (tu === 'neuer') M[fach].set(w.k, nr || w); else if (tu === 'delete') M[fach].delete(w);
       else if (tu === 'add') { const n = nr ?? naechsteNr++; M[fach].set(n, { ...w, nr: n }); } else M[fach].set(w[FAECHER[fach].keyPath], w);
     }
     aendern();
@@ -115,7 +122,7 @@
    */
   S.schreiben = async (liste) => {
     if (!S.bereit()) throw new Speicherfehler('Einen Moment, deine Daten werden noch geladen.');
-    const schritte = [], jetzt = Date.now(), dazu = (a) => schritte.push(['schlange', 'add', a]);
+    const schritte = [], jetzt = Date.now(), dazu = (a) => schritte.push(['schlange', 'add', { ...a, kennung: N.neueId() }]);
     for (const { s, id, wert, mischen } of liste) {
       const da = stand().je[s].get(id) || null;
       if (wert === null) { if (da) dazu({ sammlung: s, id, wert: null }); continue; }
@@ -148,25 +155,34 @@
   const sitzungSetzen = (x) => { sitzungHier = N.merker.schreiben('sitzung', x) ? null : x; };
   S.angemeldet = () => !!sitzung();
   S.bereit = () => S.angemeldet() && wissen('stand') !== null;
-  const ruf = async (tu, werte = {}, { zeit = 20000, ohneSitzung } = {}) => {
-    const mit = sitzung(), uhr = new AbortController(), t = setTimeout(() => uhr.abort(), S.zeitlimit || zeit);
+  const ruf = async (tu, werte = {}, { zeit = 20000, ohneSitzung, mit = sitzung() } = {}) => {
+    const uhr = new AbortController(), t = setTimeout(() => uhr.abort(), S.zeitlimit || zeit);
     let r, j = null;
     try {
-      r = await fetch(SERVER, { method: 'POST', headers: { 'content-type': 'application/json', ...(ohneSitzung ? {} : { 'x-nala-sitzung': mit || '' }) }, body: JSON.stringify({ tu, ...werte }), signal: uhr.signal, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+      r = await fetch(SERVER, { method: 'POST', headers: { 'content-type': 'application/json', ...(ohneSitzung ? {} : { 'x-nala-sitzung': mit || '' }) }, body: JSON.stringify({ tu, ...werte }), signal: uhr.signal, cache: 'no-store', keepalive: tu === 'abmelden', credentials: 'omit', referrerPolicy: 'no-referrer' });
       const text = await r.text();
       try { j = JSON.parse(text); } catch { /* keine Antwort von uns */ }
     } catch { throw mitText(uhr.signal.aborted ? 'zeit' : 'netz'); } finally { clearTimeout(t); }
     if (r.ok && j) return j;
-    if (j?.fehler === 'abgemeldet') { if (sitzung() === mit) { sitzungSetzen(null); aendern(); } throw mitText('abgemeldet'); }
+    if (j?.fehler === 'abgemeldet') { if (mit && sitzung() === mit) sitzungVorbei(); throw mitText('abgemeldet'); }
     throw mitText(TEXTE[j?.fehler] ? j.fehler : 'server');
   };
 
+  /** Der Server hat die Sitzung beendet (Kennwort auf einem anderen Geraet geaendert): Hier bleibt nur, was noch nicht gesichert ist. */
+  const sitzungVorbei = () => {
+    N.merker.schreiben('rausgeworfen', true); sitzungSetzen(null); urls.clear(); fehlt.clear(); urlsMerken(); aendern();
+    buchen([['kopie', 'clear'], ['wissen', 'delete', 'stand'], ['wissen', 'delete', 'form']], () => !sitzung()).catch(() => {});
+  };
+  S.rausgeworfen = () => N.merker.lesen('rausgeworfen') === true;
+
   // ---------- Abgleich ----------
   let lage = null, laufend = null, nochmal = false, fehlversuche = 0, wiederUhr = 0, besetztSeit = 0; // lage: null | netz | zeit | server | voll
-  const holen = async (mit) => {
+  const holen = async (mit, alles = false) => {
     // Kennt diese Fassung mehr Sammlungen als die vorige, einmal alles neu holen: die alte hat Unbekanntes uebersprungen
-    const form = L.SAMMLUNGEN.length, r = await ruf('lesen', { seit: wissen('form') === form ? wissen('stand', 0) : 0 }), schritte = [];
+    const form = L.SAMMLUNGEN.length, r = await ruf('lesen', { seit: !alles && wissen('form') === form ? wissen('stand', 0) : 0 }), schritte = [];
     for (const e of r.eintraege) {
+      // Schon angewandt, nur die Antwort kam nie an: nicht noch einmal schicken, sonst ueberschreibt sie Neueres von anderen
+      for (const a of M.schlange.values()) if (a.kennung && e.kennungen?.includes(a.kennung)) schritte.push(['schlange', 'delete', a.nr]);
       const k = schluessel(e); if (!L.SCHEMA[e.sammlung] || (M.kopie.get(k)?.fassung || 0) > e.fassung) continue;
       schritte.push(e.wert ? ['kopie', 'put', { k, wert: e.wert, fassung: e.fassung }] : ['kopie', 'delete', k]);
     }
@@ -174,16 +190,18 @@
     for (const [k, w] of Object.entries(neu)) if (wissen(k) !== w) schritte.push(['wissen', 'put', { k, w }]);
     if (schritte.length) await buchen(schritte, () => sitzung() === mit);
   };
-  const ablehnen = (a, grund, mit) => buchen([['schlange', 'delete', a.nr], ['abgelehnt', 'add', { sammlung: a.sammlung, id: a.id, wert: a.wert, mischen: a.mischen, grund, am: Date.now() }]], () => sitzung() === mit);
+  const ablehnen = (a, grund, mit) => buchen([['schlange', 'delete', a.nr], ['abgelehnt', 'add', { sammlung: a.sammlung, id: a.id, wert: a.wert, basis: a.basis, mischen: a.mischen, grund, am: Date.now() }]], () => sitzung() === mit);
+  let paketMax = PAKET; // bei langsamer Leitung kleiner
   const senden = async (mit) => {
-    let paket = PAKET;
+    let paket = paketMax, streit = 0;
     while (M.schlange.size && sitzung() === mit) {
       const neu = new Map(), dran = [], aenderungen = []; let umfang = 0, tot = null;
       for (const a of M.schlange.values()) {
         if (dran.length >= paket) break;
         const k = schluessel(a), wert = L.anwenden(neu.has(k) ? neu.get(k) : M.kopie.get(k)?.wert || null, a);
         if (a.wert && !wert) { tot = a; break; } // woanders geloescht: nicht still wiederbeleben
-        const x = { sammlung: a.sammlung, id: a.id, ...(a.mischen ? { wert: a.wert, mischen: true } : { wert }) }, n = JSON.stringify(x).length;
+        // Beim vierten Mal ohne Vergleich: lieber einmal ueberschreiben als nie sichern
+        const x = { sammlung: a.sammlung, id: a.id, ...(streit < 3 && a.kennung ? { kennung: a.kennung } : {}), ...(streit < 3 && !a.mischen && !neu.has(k) ? { war: M.kopie.get(k)?.fassung || 0 } : {}), ...(a.mischen ? { wert: a.wert, mischen: true } : { wert }) }, n = JSON.stringify(x).length;
         if (dran.length && umfang + n > MAX_UMFANG) break;
         umfang += n; neu.set(k, wert); dran.push(a); aenderungen.push(x);
       }
@@ -191,20 +209,24 @@
       let r;
       try { r = await ruf('schreiben', { aenderungen }); }
       catch (e) {
+        if (e.code === 'konflikt') { streit++; await holen(mit, streit > 1); continue; } // inzwischen geaendert: neu lesen, zusammenfuehren, noch einmal
+        if (e.code === 'zeit') paketMax = Math.max(1, Math.floor(dran.length / 2));
         if (!['ungueltig', 'zu_gross'].includes(e.code)) throw e;
         // Der Server nimmt ein Paket ganz oder gar nicht: halbieren, bis die eine schlechte Aenderung allein uebrig ist
         if (dran.length > 1) paket = Math.floor(dran.length / 2); else await ablehnen(dran[0], e.code, mit);
         continue;
       }
       const fassung = new Map(r.ergebnis.map((e) => [schluessel(e), e.fassung]));
-      if (!(await buchen([...dran.map((a) => ['schlange', 'delete', a.nr]), ...[...neu].map(([k, wert]) => (wert ? ['kopie', 'put', { k, wert, fassung: fassung.get(k) || 0 }] : ['kopie', 'delete', k]))], () => sitzung() === mit))) return;
-      paket = Math.min(PAKET, paket * 2);
+      if (!(await buchen([...dran.map((a) => ['schlange', 'delete', a.nr]), ...[...neu].map(([k, wert]) => (wert ? ['kopie', 'neuer', { k, wert, fassung: fassung.get(k) || 0 }] : ['kopie', 'delete', k]))], () => sitzung() === mit))) return;
+      paket = paketMax = Math.min(PAKET, paket * 2); streit = 0;
     }
   };
   const dateienAufraeumen = async (mit) => {
+    const spaeter = wissen('dateispaeter', []), reif = spaeter.filter(([, ab]) => gehtRaus || ab < Date.now());
+    if (reif.length) await buchen([['wissen', 'put', { k: 'dateispaeter', w: spaeter.filter((x) => !reif.includes(x)) }], ['wissen', 'put', { k: 'dateiweg', w: [...new Set([...wissen('dateiweg', []), ...reif.map(([id]) => id)])] }]], () => sitzung() === mit);
     for (const id of wissen('dateiweg', [])) {
       if (sitzung() !== mit) return;
-      if (!dateiBenutzt(id)) await ruf('datei-weg', { id });
+      if (!dateiBenutzt(id)) await ruf('datei-weg', { id }).catch((e) => { if (e.code !== 'ungueltig') throw e; }); // keine Datei von diesem Server
       await buchen([['wissen', 'put', { k: 'dateiweg', w: wissen('dateiweg', []).filter((x) => x !== id) }]], () => sitzung() === mit);
     }
   };
@@ -212,11 +234,14 @@
     const mit = sitzung(); if (!mit) return;
     if (!S.fluechtig) await neuLesen(); // ein anderer Tab kann inzwischen gesendet haben
     // Immer erst lesen, dann senden: sonst koennte eine offline gemachte Aenderung ueberschreiben, was inzwischen woanders geaendert oder geloescht wurde
-    await holen(mit);
+    // Ist das Geraet voll, geht Ungesendetes trotzdem hinaus; der Server merkt, wenn sich dort etwas geaendert hat.
+    let voll = null;
+    try { await holen(mit); } catch (e) { if (e.code !== 'geraet') throw e; voll = e; }
     await senden(mit);
+    if (voll) throw voll;
     await dateienAufraeumen(mit);
   };
-  /** Ein Tab gleicht ab, die anderen warten. Haelt ein eingefrorener Tab die Sperre zu lange, wird sie uebernommen: doppelt Senden schadet nicht. */
+  /** Ein Tab gleicht ab, die anderen warten. Haelt ein eingefrorener Tab die Sperre zu lange, wird sie uebernommen: doppelt Gesendetes erkennt der Server an der Kennung. */
   const mitSperre = async (fn) => {
     if (!navigator.locks) { await fn(); return true; }
     const steal = besetztSeit && Date.now() - besetztSeit > 60000;
@@ -233,7 +258,7 @@
         if (!spaeter) { lage = null; fehlversuche = 0; }
       } catch (e) {
         if (!(e instanceof Speicherfehler)) console.warn('Abgleich', e);
-        if (e.code !== 'abgemeldet') { lage = ['netz', 'zeit', 'voll'].includes(e.code) ? e.code : 'server'; spaeter = Math.min(300000, 4000 * 2 ** fehlversuche++); }
+        if (e.code !== 'abgemeldet') { lage = ['netz', 'zeit', 'voll', 'geraet'].includes(e.code) ? e.code : 'server'; spaeter = Math.min(300000, 4000 * 2 ** fehlversuche++); }
       }
       laufend = null;
       if (spaeter) wiederUhr = setTimeout(abgleichen, spaeter);
@@ -246,6 +271,7 @@
     const offen = M.schlange.size, rest = offen > 20 ? `, noch ${L.zahlText(offen, 0)} Einträge` : '';
     if (S.fluechtig && offen) return { art: 'stoerung', text: 'Noch nicht gesichert, App bitte offen lassen', offen };
     if (lage === 'voll') return { art: 'stoerung', text: 'Server-Speicher voll, noch nicht gesichert', offen };
+    if (lage === 'geraet') return { art: 'stoerung', text: 'Speicher auf diesem Gerät ist voll', offen };
     if (lage === 'netz' || !navigator.onLine) return { art: 'offline', text: offen ? `Offline, wird später gesichert${rest}` : 'Offline', offen };
     if (lage) return { art: 'offline', text: offen ? `Server antwortet nicht, wird später gesichert${rest}` : 'Server antwortet gerade nicht', offen };
     return offen ? { art: 'sichert', text: `Wird gesichert${rest}`, offen } : { art: 'gesichert', text: 'Gesichert', offen };
@@ -256,7 +282,15 @@
     if (!navigator.onLine) throw new Speicherfehler('Für den Nala-Check brauchst du Internet.', 'netz');
     await abgleichen(); // der Server soll den neuesten Stand kennen
     if (M.schlange.size) throw new Speicherfehler('Deine letzten Einträge sind noch nicht gesichert. Bitte gleich noch einmal versuchen.');
-    const { id } = await ruf('bewerten', { fotos, frage: frage || undefined }, { zeit: 30000 });
+    const vorher = new Set(S.daten().bewertungen.map((b) => b.id)); let id;
+    try { ({ id } = await ruf('bewerten', { fotos, frage: frage || undefined }, { zeit: 30000 })); }
+    catch (e) {
+      if (!['netz', 'zeit', 'server'].includes(e.code)) throw e;
+      await abgleichen(); await abgleichen(); // laeuft er trotzdem? Dann nicht noch einmal starten, jeder Check kostet
+      id = S.daten().bewertungen.find((b) => !vorher.has(b.id) && b.status === 'laeuft')?.id;
+      if (!id) throw e;
+      return id;
+    }
     await abgleichen(); await abgleichen();
     return id;
   };
@@ -264,19 +298,33 @@
   /** Abgelehnte Aenderung noch einmal schicken oder verwerfen */
   S.abgelehntLoesen = async (nr, nochmals) => {
     const a = M.abgelehnt.get(nr); if (!a) return;
-    await buchen([['abgelehnt', 'delete', nr], ...(nochmals ? [['schlange', 'add', { sammlung: a.sammlung, id: a.id, wert: a.wert, mischen: a.mischen }]] : [])]);
+    await buchen([['abgelehnt', 'delete', nr], ...(nochmals ? [['schlange', 'add', { sammlung: a.sammlung, id: a.id, wert: a.wert, mischen: a.mischen, kennung: N.neueId(), ...(a.grund !== 'geloescht' && a.basis ? { basis: a.basis } : {}) }]] : [])]);
     abgleichen();
   };
 
   // ---------- Anmeldung ----------
-  const hinein = async (r) => { sitzungSetzen(r.sitzung); lage = null; fehlversuche = 0; try { navigator.storage?.persist?.().catch(() => {}); } catch { /* nur ein Wunsch */ } aendern(); await abgleichen(); };
+  const hinein = async (r) => { sitzungSetzen(r.sitzung); N.merker.schreiben('rausgeworfen', null); lage = null; fehlversuche = 0; try { navigator.storage?.persist?.().catch(() => {}); } catch { /* nur ein Wunsch */ } aendern(); await abgleichen(); };
   S.anmelden = async (kennwort) => hinein(await ruf('anmelden', { kennwort }, { ohneSitzung: true }));
-  S.einrichten = async (code, kennwort) => hinein(await ruf('einrichten', { code, kennwort }, { ohneSitzung: true }));
+  let unklar = null; // Kennwort eines Einrichtens, dessen Antwort nie ankam
+  S.einrichten = async (code, kennwort) => {
+    let r;
+    try { r = await ruf('einrichten', { code, kennwort }, { ohneSitzung: true }); }
+    catch (e) {
+      if (['netz', 'zeit', 'server'].includes(e.code)) unklar = kennwort;
+      if (e.code !== 'falsch' || unklar !== kennwort) throw e;
+      try { r = await ruf('anmelden', { kennwort }, { ohneSitzung: true }); } catch { throw e; } // hatte schon geklappt
+    }
+    unklar = null;
+    return hinein(r);
+  };
   S.kennwortAendern = (alt, neu) => ruf('kennwort', { alt, neu });
+  let gehtRaus = false;
   /** Loescht alles von diesem Geraet, auch Ungesendetes. Vorher fragen! */
   S.abmelden = async () => {
-    await ruf('abmelden', {}, { zeit: 6000 }).catch(() => {}); // ohne Netz bleibt die Sitzung auf dem Server, der Schluessel ist hier aber weg
-    sitzungSetzen(null); clearTimeout(wiederUhr);
+    if (navigator.onLine && wissen('dateiweg', []).length + wissen('dateispaeter', []).length && !M.schlange.size) { gehtRaus = true; await Promise.race([abgleichen(), new Promise((r) => setTimeout(r, 4000))]); gehtRaus = false; }
+    const mit = sitzung(); N.merker.schreiben('rausgeworfen', null);
+    sitzungSetzen(null); clearTimeout(wiederUhr); // zuerst hier: solange der Server nicht antwortet, soll niemand noch etwas eintragen, das gleich weg ist
+    ruf('abmelden', {}, { zeit: 6000, mit }).catch(() => {}); // ohne Netz bleibt die Sitzung auf dem Server, der Schluessel ist hier aber weg
     urls.clear(); fehlt.clear(); urlsMerken(); N.merker.schreiben('entwurf', null);
     await buchen(Object.keys(FAECHER).map((f) => [f, 'clear']));
     lage = null; aendern();
@@ -288,10 +336,10 @@
   const fehlt = new Set(), versucht = new Set(); let holtUrls = false, urlPause = 0;
   const urlsHolen = async () => {
     if (holtUrls || !S.angemeldet() || Date.now() < urlPause) return;
-    holtUrls = true; await null; // alle Bilder einer Seite in einer Anfrage
+    const mit = sitzung(); holtUrls = true; await null; // alle Bilder einer Seite in einer Anfrage
     try {
       while (fehlt.size) {
-        const ids = [...fehlt].slice(0, 200), r = await ruf('datei-urls', { ids });
+        const ids = [...fehlt].slice(0, 200), r = await ruf('datei-urls', { ids }); if (sitzung() !== mit) break; // inzwischen abgemeldet
         for (const id of ids) { fehlt.delete(id); urls.set(id, r.urls[id] ? { url: r.urls[id], bis: Date.now() + 23 * 36e5 } : { url: null, bis: Date.now() + 3e5 }); }
         urlsMerken(); aendern();
       }
@@ -350,9 +398,11 @@
   const dateiBenutzt = (id) => { const d = S.daten(); return d.profil.fotoId === id || d.dokumente.some((x) => x.dateiId === id) || [...d.tagebuch, ...d.bewertungen].some((x) => x.fotos?.includes(id)); };
   /** Datei loeschen, sobald der Abgleich steht und kein Eintrag sie mehr benutzt. */
   S.dateiWeg = async (id) => {
-    if (!id || dateiBenutzt(id)) return;
+    if (!/^[0-9a-f]{32}$/.test(id || '') || dateiBenutzt(id)) return;
     try { await buchen([['wissen', 'put', { k: 'dateiweg', w: [...new Set([...wissen('dateiweg', []), id])] }]]); abgleichen(); } catch { /* bleibt liegen, schadet nicht */ }
   };
+  /** Dateien eines geloeschten Eintrags vormerken, falls die App zugeht, bevor "Rueckgaengig" vorbei ist */
+  S.dateienSpaeterWeg = (ids) => { const l = ids.filter((id) => /^[0-9a-f]{32}$/.test(id)); return l.length ? buchen([['wissen', 'put', { k: 'dateispaeter', w: [...wissen('dateispaeter', []), ...l.map((id) => [id, Date.now() + 60000])] }]]).catch(() => {}) : null; };
   S.herunterladen = (name, text, typ) => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type: typ })); a.download = name; document.body.append(a); a.click(); a.remove();

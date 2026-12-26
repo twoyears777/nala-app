@@ -1,5 +1,5 @@
 // Edge-Funktion der Nala-App: einziger Weg zu den Daten. Prueft die Sitzung selbst (eigene Anmeldung, getrennt vom Rest des Projekts).
-import { createClient } from "npm:@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { einschaetzen, KI_AN } from "./ki.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
@@ -12,7 +12,7 @@ const KOPF = {
   "Cache-Control": "no-store",
 };
 const TYPEN = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
-const MAX_DATEI = 20 * 1024 * 1024, MAX_GESAMT = 500 * 1024 * 1024, MAX_ANFRAGE = 2_000_000;
+const MAX_DATEI = 20 * 1024 * 1024, MAX_ANFRAGE = 2_000_000;
 
 const antwort = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...KOPF, "Content-Type": "application/json" } });
 class Abbruch extends Error { constructor(public code: string, public status = 400) { super(code); } }
@@ -21,12 +21,19 @@ const ruf = async (name: string, werte: Record<string, unknown>) => {
   const { data, error } = await db.rpc(name, werte);
   if (error) {
     if (error.message.includes("nala_voll")) throw new Abbruch("voll", 507);
+    if (error.message.includes("nala_konflikt")) throw new Abbruch("konflikt", 409);
     if (error.code?.startsWith("23") || error.code?.startsWith("22")) throw new Abbruch("ungueltig");
     throw error;
   }
   return data;
 };
 const neuerSchluessel = () => [...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, "0")).join("");
+/** Hash der Absenderadresse, nur zum Bremsen von Fehlversuchen. Die Adresse selbst wird nirgends gespeichert. */
+const quelleVon = async (req: Request) => {
+  const adresse = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "";
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(adresse + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
+  return [...new Uint8Array(h)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+};
 const oeffnen = async (ergebnis: string, sitzung: string) => {
   if (ergebnis === "ok") return antwort({ sitzung });
   throw new Abbruch(ergebnis, ergebnis === "zu_oft" ? 429 : ergebnis === "falsch" ? 403 : 400);
@@ -41,12 +48,12 @@ async function bearbeiten(req: Request) {
 
   if (a.tu === "anmelden") {
     const s = neuerSchluessel();
-    return oeffnen(await ruf("nala_anmelden", { p_kennwort: text(a.kennwort, 200), p_token: s }), s);
+    return oeffnen(await ruf("nala_anmelden", { p_kennwort: text(a.kennwort, 200), p_token: s, p_quelle: await quelleVon(req) }), s);
   }
   if (a.tu === "einrichten") {
     const s = neuerSchluessel();
     const code = text(a.code, 60).toUpperCase().replace(/[^A-Z0-9]/g, "");
-    return oeffnen(await ruf("nala_einrichten", { p_code: code, p_kennwort: text(a.kennwort, 200), p_token: s }), s);
+    return oeffnen(await ruf("nala_einrichten", { p_code: code, p_kennwort: text(a.kennwort, 200), p_token: s, p_quelle: await quelleVon(req) }), s);
   }
 
   const sitzung = req.headers.get("x-nala-sitzung") ?? "";
@@ -69,20 +76,18 @@ async function bearbeiten(req: Request) {
     case "schreiben": {
       const l = a.aenderungen;
       if (!Array.isArray(l) || !l.length || l.length > 200) throw new Abbruch("ungueltig");
+      if (!l.every((x) => typeof x?.sammlung === "string" && /^[\w-]{1,120}$/.test(x.id) && (x.wert === null || typeof x.wert === "object")
+        && (x.war === undefined || (Number.isSafeInteger(x.war) && x.war >= 0)) && (x.kennung === undefined || (typeof x.kennung === "string" && /^[\w-]{1,40}$/.test(x.kennung))))) throw new Abbruch("ungueltig");
       return antwort({ ergebnis: await ruf("nala_schreiben", { p: l }) });
     }
     case "datei-hoch": {
       const typ = text(a.typ, 40), groesse = Number(a.groesse);
       if (!TYPEN.includes(typ)) throw new Abbruch("typ");
       if (!Number.isSafeInteger(groesse) || groesse < 1 || groesse > MAX_DATEI) throw new Abbruch("zu_gross", 413);
-      const { data: alle, error } = await db.from("nala_dateien").select("groesse");
-      if (error) throw error;
-      if (alle.reduce((s, d) => s + d.groesse, 0) + groesse > MAX_GESAMT || alle.length >= 990) throw new Abbruch("voll", 507);
       const id = neuerSchluessel().slice(0, 32);
+      if (!(await ruf("nala_datei_buchen", { p_id: id, p_typ: typ, p_groesse: groesse }))) throw new Abbruch("voll", 507);
       const ziel = await db.storage.from("nala").createSignedUploadUrl(id);
-      if (ziel.error) throw ziel.error;
-      const e = await db.from("nala_dateien").insert({ id, typ, groesse });
-      if (e.error) throw e.error;
+      if (ziel.error) { await db.from("nala_dateien").delete().eq("id", id); throw ziel.error; }
       return antwort({ id, url: ziel.data.signedUrl });
     }
     case "datei-urls": {
@@ -104,14 +109,8 @@ async function bearbeiten(req: Request) {
       const fotos = a.fotos ?? [], frage = a.frage ? text(a.frage, 500) : "";
       if (!Array.isArray(fotos) || fotos.length > 4 || !fotos.every((i) => /^[0-9a-f]{32}$/.test(i))) throw new Abbruch("ungueltig");
       if (!KI_AN) throw new Abbruch("ki_aus", 503);
-      // Bremse gegen Kosten: hoechstens 5 am Tag und 40 im Monat
-      const seit = (tage: number) => new Date(Date.now() - tage * 864e5).toISOString();
-      const zahl = async (tage: number) => { const { count, error } = await db.from("nala_ki").select("*", { count: "exact", head: true }).gte("zeit", seit(tage)); if (error) throw error; return count ?? 0; };
-      const [tag, monat] = await Promise.all([zahl(1), zahl(30)]);
-      if (tag >= 5 || monat >= 40) throw new Abbruch("ki_grenze", 429);
       const id = "ki" + neuerSchluessel().slice(0, 20), grund = { status: "laeuft", am: new Date().toISOString(), fotos, frage, erstellt: Date.now() };
-      const buch = await db.from("nala_ki").insert({ id });
-      if (buch.error) throw buch.error;
+      if (!(await ruf("nala_ki_buchen", { p_id: id }))) throw new Abbruch("ki_grenze", 429); // Bremse gegen Kosten
       await ruf("nala_schreiben", { p: [{ sammlung: "bewertungen", id, wert: grund }] });
       // Laeuft weiter, auch wenn die App geschlossen wird. Das Ergebnis kommt ueber den normalen Abgleich.
       EdgeRuntime.waitUntil((async () => {

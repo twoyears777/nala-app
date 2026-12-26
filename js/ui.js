@@ -174,7 +174,9 @@
     U.offenesFormular?.blatt.zu();
     if (U.offenesFormular) return null;
     const w = { ...o.werte }, praefix = `f-${o.typ}`;
-    const neueDateien = new Set();
+    // Nach "Weiter bearbeiten" oder als Entwurf wieder da: schon Hochgeladenes gehoert weiter zu diesem Formular
+    const neueDateien = new Set(o.neueDateien);
+    if (o.beruehrt && o.urspr) for (const f of o.felder) if (f.t === 'datei' || f.t === 'fotos') [w[f.n]].flat().forEach((d) => { if (d && ![o.urspr[f.n]].flat().includes(d)) neueDateien.add(d); });
     let laeuft = false, gespeichert = false;
     const zustand = { typ: o.typ, id: o.id || null, werte: w, beruehrt: !!o.beruehrt, urspr: o.urspr || { ...o.werte } };
     const laenge = (n) => { const x = L.SCHEMA[o.sammlung]?.[n]; return x?.t === 'text' ? x.max : null; };
@@ -187,10 +189,12 @@
       zu: () => {
         clearTimeout(zustand.uhr);
         laedt?.abort();
-        U.offenesFormular = null; entwurfMerken();
+        U.offenesFormular = null;
+        if (zustand.behalten) return; // Sitzung zu Ende: der Entwurf wartet auf die Anmeldung
+        entwurfMerken();
         if (gespeichert) return;
         const weg = () => neueDateien.forEach((d) => S.dateiWeg(d));
-        if (zustand.beruehrt) U.meldung('Nicht gespeichert.', { aktion: { text: 'Weiter bearbeiten', fn: () => U.formular({ ...o, werte: w, urspr: zustand.urspr, beruehrt: true }) }, ende: weg });
+        if (zustand.beruehrt) U.meldung('Nicht gespeichert.', { aktion: { text: 'Weiter bearbeiten', fn: () => U.formular({ ...o, werte: w, urspr: zustand.urspr, beruehrt: true, neueDateien }) }, ende: weg });
         else weg();
       },
     });
@@ -203,6 +207,8 @@
       N.fuelle(t, feldHtml(f, w, praefix));
       $(`[data-feld="${n}"]`, form).replaceWith(t.content.firstElementChild);
     };
+    // Mit der Tastatur im Feld bleiben. Am Handy nicht, sonst springt die Bildschirmtastatur auf.
+    const hin = (n) => { if (matchMedia('(pointer:fine)').matches) $$('input,select,textarea', $(`[data-feld="${n}"]`, form)).at(-1)?.focus(); };
     N.fuelle(form, h`${o.hinweis && h`<p class="hinweistext">${o.hinweis}</p>`}<div class="felder">${o.felder.map((f) => feldHtml(f, w, praefix))}</div>`);
     const sichtbar = () => o.felder.forEach((f) => { if (f.wenn) $(`[data-feld="${f.n}"]`, form).hidden = !f.wenn(w); });
     const beruehrt = () => { zustand.beruehrt = true; sichtbar(); clearTimeout(zustand.uhr); zustand.uhr = setTimeout(() => { if (U.offenesFormular === zustand) entwurfMerken(); }, 300); };
@@ -210,7 +216,7 @@
     const fehlerWeg = (n) => { const p = document.getElementById(`${praefix}-${n}-f`); if (p) { p.hidden = true; $$('[aria-invalid]', p.parentElement).forEach((x) => x.removeAttribute('aria-invalid')); } };
     const fehlerAn = (n, text) => {
       const p = document.getElementById(`${praefix}-${n}-f`); p.textContent = text; p.hidden = false;
-      const e = $('input,select,textarea', p.parentElement); e?.setAttribute('aria-invalid', 'true'); return e;
+      const e = $('input,select,textarea', p.parentElement) || $('button', p.parentElement); e?.setAttribute('aria-invalid', 'true'); return e;
     };
     form.addEventListener('input', (e) => {
       const el = e.target;
@@ -256,9 +262,9 @@
     form.addEventListener('click', (e) => {
       const k = e.target.closest('button'); if (!k) return;
       const d = k.dataset, zf = k.closest('[data-zeiten]')?.dataset.zeiten;
-      if (d.vorschlag) { w[d.vorschlag] = d.wert; zeichnen(d.vorschlag); }
-      else if (d.schnell) { const v = o.felder.find((x) => x.n === d.schnell).schnell[+d.nr][1](w); if (!v) return; w[d.schnell] = v; zeichnen(d.schnell); }
-      else if ('zeitDazu' in d) { const l = w[zf] || []; w[zf] = [...l, l.length ? '18:00' : '08:00']; zeichnen(zf); }
+      if (d.vorschlag) { w[d.vorschlag] = d.wert; zeichnen(d.vorschlag); hin(d.vorschlag); }
+      else if (d.schnell) { const v = o.felder.find((x) => x.n === d.schnell).schnell[+d.nr][1](w); if (!v) return; w[d.schnell] = v; zeichnen(d.schnell); hin(d.schnell); }
+      else if ('zeitDazu' in d) { const l = w[zf] || []; w[zf] = [...l, ['08:00', '18:00', '13:00', '22:00', '10:00', '15:00', '20:00'].find((z) => !l.includes(z)) || '']; zeichnen(zf); hin(zf); }
       else if (d.zeitWeg) { w[zf] = w[zf].filter((_, i) => i !== +d.zeitWeg); zeichnen(zf); }
       else if (d.dateiWeg) { const n = d.dateiWeg; w[n] = Array.isArray(w[n]) ? w[n].filter((x) => x !== d.datei) : ''; zeichnen(n); }
       else return;
@@ -268,7 +274,7 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (laeuft || laedt) return;
-      const aus = {}; let erster = null;
+      const aus = {}; let erster = null, falsch = false;
       for (const f of o.felder) {
         fehlerWeg(f.n);
         if (f.wenn && !f.wenn(w)) continue;
@@ -287,12 +293,13 @@
         if (f.t === 'zeiten' && $$('input', $(`[data-feld="${f.n}"]`, form)).some((x) => x.validity.badInput)) text = 'Eine Uhrzeit ist nicht vollständig.';
         if (f.t === 'datum' && v && !L.datumGueltig(v)) text = 'Dieses Datum gibt es nicht.';
         if (!text && f.t === 'zeiten' && !(v || []).filter(L.zeitGueltig).length) text = 'Mindestens eine Uhrzeit wird gebraucht.';
+        if (!text && f.t === 'zeiten' && new Set(v).size < v.length) text = 'Eine Uhrzeit steht doppelt da.';
         if (!text && f.pflicht && (v === '' || v === undefined || v === null)) text = f.t === 'datum' ? 'Bitte ein Datum wählen.' : 'Bitte ausfüllen.';
         if (!text && f.pruefe) text = f.pruefe(v, w) || '';
-        if (text) { const el = fehlerAn(f.n, text); erster = erster || el; }
+        if (text) { falsch = true; const el = fehlerAn(f.n, text); erster = erster || el; }
         aus[f.n] = v;
       }
-      if (erster) { erster.focus(); return; }
+      if (falsch) { erster?.focus(); return; }
       laeuft = true; knopfText(o.arbeit || 'Speichert …');
       const geaendert = Object.fromEntries(Object.entries(aus).filter(([k, v]) => !gleich(v, zustand.urspr[k])));
       try {

@@ -46,7 +46,7 @@ test('Vorlagen, Punkte am Hund, Abhaken, Koerperstellen, Gaben', async () => {
   for (const z of ['nacken', 'zaehne', 'brust', 'bauch', 'pfoten']) { await s.evaluate((x) => Nala.zoneOeffnen(x), z); await s.waitForSelector('.blatt'); await s.click('.blatt [data-blatt-zu]'); }
   await s.evaluate(() => Nala.speicher.setzen('medikamente', 'm1', { name: 'Tropfen', start: Nala.logik.heute(), zeiten: ['08:00'] })); await s.waitForTimeout(80);
   const an = () => s.locator('#ansicht [data-tu=gabe][aria-checked=true]').count();
-  await s.click('#ansicht [data-tu=gabe]'); await s.waitForTimeout(80); assert.equal(await an(), 1); await s.click('#ansicht [data-tu=gabe]'); await s.waitForTimeout(80); assert.equal(await an(), 0); assert.deepEqual(s.fehler, []);
+  await s.click('#ansicht [data-tu=gabe]'); await s.waitForTimeout(80); assert.equal(await an(), 1); await s.waitForTimeout(750); await s.click('#ansicht [data-tu=gabe]'); await s.waitForTimeout(80); assert.equal(await an(), 0); assert.deepEqual(s.fehler, []);
 });
 test('Fotos: hochladen, anzeigen, aufraeumen, abgelaufene Adressen', async () => {
   const s = await H.geraet(br, web);

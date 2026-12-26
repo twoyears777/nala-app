@@ -13,8 +13,8 @@
   };
 
   const symbolVon = (f) => f.quelle === 'termine' ? N.art('termine', f.art)[1] : f.quelle === 'impfungen' ? 'spritze' : f.quelle === 'profil' ? 'kuchen' : f.zone ? N.art('zonen', f.zone)[1] : f.art === 'vorsorge' ? 'schild' : 'buerste';
-  const wannText = (f, heute) => (f.pause && f.tage > 0 ? `Pause bis ${L.datumText(f.datum)}` : f.tage >= 0 ? L.relativ(f.datum, heute) : f.quelle === 'termine' ? `war ${L.relativ(f.datum, heute).replace(/^seit /, 'am ')}` : L.ueberfaelligText(f.tage, f.datum)) + (f.zeit ? `, ${f.zeit} Uhr` : '');
-  const schutzText = (f) => h`<span class="schutz ${f.schutz.aktiv ? 'gut' : f.pause ? '' : 'rot'}">${f.schutz.aktiv ? 'Schutz wirkt bis etwa' : 'Kein Schutz mehr seit'} ${L.datumText(f.schutz.bis)}</span>`;
+  const wannText = (f, heute) => (f.pauseBis && f.tage > 0 ? (f.datum === f.pauseBis ? `Pause bis ${L.datumText(f.datum)}` : `Pause, wieder am ${L.datumText(f.datum)}`) : f.tage >= 0 ? L.relativ(f.datum, heute) : f.quelle === 'termine' ? `war ${L.relativ(f.datum, heute).replace(/^seit /, 'am ')}` : L.ueberfaelligText(f.tage, f.datum)) + (f.zeit ? `, ${f.zeit} Uhr` : '');
+  const schutzText = (f) => h`<span class="schutz ${f.schutz.aktiv ? 'gut' : f.pauseBis ? '' : 'rot'}">${f.schutz.aktiv ? 'Schutz wirkt bis etwa' : 'Kein Schutz mehr seit'} ${L.datumText(f.schutz.bis)}</span>`;
   /** Eine faellige Sache als Zeile, ueberall gleich */
   N.faelligZeile = (f, heute, { abhaken = true } = {}) => U.zeile({
     klasse: f.tage < 0 ? 'spaet' : f.tage === 0 ? 'jetzt' : '', symbol: symbolVon(f), titel: f.titel, unter: f.schutz ? h`${wannText(f, heute)}${schutzText(f)}` : wannText(f, heute),
@@ -22,17 +22,20 @@
     daten: f.quelle === 'pflege' ? { typ: 'pflege', id: f.id } : f.quelle === 'impfungen' ? { typ: 'impfung', id: f.id } : { id: f.id },
     vorn: abhaken && f.quelle !== 'profil' ? h`<button type="button" class="abhaken" data-tu="erledigen" data-quelle="${f.quelle}" data-id="${f.id}" data-k="ab-${f.schluessel}" aria-label="${f.titel} erledigen">${N.symbol('haken')}</button>` : '',
   });
-  N.gabeZeile = (g, tag, heute) => h`<li class="zeile ${g.gegeben ? 'fertig' : g.verpasst ? 'spaet' : ''}"><button type="button" class="abhaken ${g.gegeben ? 'an' : ''}" role="checkbox" aria-checked="${g.gegeben ? 'true' : 'false'}" data-tu="gabe" data-tag="${tag}" data-schluessel="${g.schluessel}" data-an="${g.gegeben ? '1' : ''}" data-k="g-${tag}-${g.schluessel}" aria-label="${g.med.name} um ${g.zeit} Uhr gegeben">${N.symbol('haken')}</button><button type="button" class="zeilenknopf" data-tu="medAuf" data-id="${g.med.id}" data-k="gm-${tag}-${g.schluessel}"><span class="zsym">${N.symbol('tablette')}</span><span class="ztext"><b>${g.med.name}</b><small>${[g.med.dosis, `${g.zeit} Uhr`, g.gegeben ? 'gegeben' : g.verpasst && tag === heute ? 'noch offen' : ''].filter(Boolean).join(', ')}</small></span></button></li>`;
+  N.gabeZeile = (g, tag, heute) => h`<li class="zeile ${g.gegeben ? 'fertig' : g.verpasst ? 'spaet' : ''}"><button type="button" class="abhaken ${g.gegeben ? 'an' : ''}" role="checkbox" aria-checked="${g.gegeben ? 'true' : 'false'}" data-tu="gabe" data-tag="${tag}" data-schluessel="${g.schluessel}" data-an="${g.gegeben ? '1' : ''}" data-k="g-${tag}-${g.schluessel}" aria-label="${g.med.name} um ${g.zeit} Uhr gegeben">${N.symbol('haken')}</button><button type="button" class="zeilenknopf" data-tu="medAuf" data-id="${g.med.id}" data-k="gm-${tag}-${g.schluessel}"><span class="zsym">${N.symbol('tablette')}</span><span class="ztext"><b>${g.med.name}</b><small>${[g.med.dosis, `${g.zeit} Uhr`, g.gegeben ? (g.schluessel === L.gabeSchluessel(g.med.id, g.zeit) ? 'gegeben' : `schon um ${g.schluessel.slice(-4, -2)}:${g.schluessel.slice(-2)} gegeben`) : g.verpasst && tag === heute ? 'noch offen' : ''].filter(Boolean).join(', ')}</small></span></button></li>`;
 
   N.freude = () => { N.ton('erledigt'); try { N.hund?.reagieren?.('freude'); } catch (e) { console.warn(e); } };
 
   // ---------- Abhaken ----------
+  // Nach dem Abhaken rueckt die naechste Zeile unter den Finger: Ein Doppeltipp darf sie nicht mit erledigen (sonst fehlt eine Dosis)
+  let tipp = { am: -1e9, y: 0 };
+  const doppelt = (el) => { const y = el.getBoundingClientRect().top, am = performance.now(), ja = am - tipp.am < 700 && Math.abs(y - tipp.y) < 40; if (!ja) tipp = { am, y }; return ja; };
   N.tu.erledigen = async (el) => {
     const { quelle, id } = el.dataset, heute = L.heute();
     if (quelle === 'termine') return void N.formulare.terminFertig(id);
     if (quelle === 'impfungen') { const i = S.hole('impfungen', id); if (i) N.formulare.impfung(null, { name: i.name, praxis: i.praxis || '' }); return; }
     const p = S.hole('pflege', id);
-    if (!p) return;
+    if (!p || doppelt(el)) return;
     const { id: _, ...alt } = p;
     if (alt.verlauf?.includes(heute)) return U.meldung('Heute schon erledigt.');
     el.classList.add('an'); el.disabled = true;
@@ -45,6 +48,7 @@
   N.pflegeTagWeg = async (id, tag) => { const { id: _, ...p } = S.hole('pflege', id) || {}; if (p.titel) await S.setzen('pflege', id, { ...p, verlauf: (p.verlauf || []).filter((x) => x !== tag) }); };
   N.tu.gabe = async (el) => {
     const { tag, schluessel, an } = el.dataset;
+    if (doppelt(el)) return;
     el.classList.toggle('an', !an); el.disabled = true;
     try { await S.gabe(tag, schluessel, an ? false : new Date().toISOString()); if (!an) N.freude(); else N.ton('tippen'); }
     catch (e) { el.classList.toggle('an', !!an); U.meldung(e.message, { art: 'fehler' }); }

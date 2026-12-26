@@ -32,9 +32,11 @@ exports.neu = ({ kennwort = 'ein gutes kennwort', code = null } = {}) => {
         const l = a.aenderungen; if (!Array.isArray(l) || !l.length || l.length > 200) throw new Abbruch('ungueltig');
         const neu = new Map(N.eintraege), ergebnis = [];
         for (const x of l) {
-          if (!SAMMLUNGEN.includes(x.sammlung) || !/^[A-Za-z0-9_-]{1,120}$/.test(x.id) || (x.wert !== null && (typeof x.wert !== 'object' || Array.isArray(x.wert) || JSON.stringify(x.wert).length > 200000))) throw new Abbruch('ungueltig');
-          const k = `${x.sammlung}/${x.id}`, alt = neu.get(k)?.wert, wert = x.mischen && alt ? { ...alt, gaben: { ...(alt.gaben || {}), ...(x.wert?.gaben || {}) } } : x.wert;
-          neu.set(k, { sammlung: x.sammlung, id: x.id, wert: JSON.parse(JSON.stringify(wert ?? null)), fassung: ++N.fassung }); ergebnis.push({ sammlung: x.sammlung, id: x.id, fassung: N.fassung });
+          if (!SAMMLUNGEN.includes(x.sammlung) || !/^[A-Za-z0-9_-]{1,120}$/.test(x.id) || (x.wert !== null && (typeof x.wert !== 'object' || Array.isArray(x.wert) || JSON.stringify(x.wert).length > 200000)) || (x.war !== undefined && !(Number.isSafeInteger(x.war) && x.war >= 0)) || (x.kennung !== undefined && !/^[\w-]{1,40}$/.test(x.kennung))) throw new Abbruch('ungueltig');
+          const k = `${x.sammlung}/${x.id}`, da = neu.get(k), alt = da?.wert;
+          if (da?.kennungen?.includes(x.kennung) || (x.war !== undefined && (alt ? da.fassung : 0) !== x.war)) throw new Abbruch('konflikt', 409);
+          const wert = x.mischen && alt ? { ...alt, gaben: { ...(alt.gaben || {}), ...(x.wert?.gaben || {}) } } : x.wert;
+          neu.set(k, { sammlung: x.sammlung, id: x.id, wert: JSON.parse(JSON.stringify(wert ?? null)), fassung: ++N.fassung, kennungen: [...(da?.kennungen || []), ...(x.kennung ? [x.kennung] : [])].slice(-60) }); ergebnis.push({ sammlung: x.sammlung, id: x.id, fassung: N.fassung });
         }
         N.eintraege = neu; return { ergebnis };
       }

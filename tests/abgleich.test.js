@@ -47,7 +47,7 @@ test('500, Zeitueberschreitung und 507: Zustand sichtbar, spaeter gesichert', as
 });
 test('doppelte Sendung: Antwort geht verloren, es entsteht nichts doppelt', async () => {
   const N = H.neu(), s = await H.geraet(br, web, N); let n = 0; N.stoerung = ({ tu }) => (tu === 'schreiben' && !n++ ? { nachher: 'netz' } : undefined);
-  await setzen(s, 'gewicht', 'a', G(3)); await wartet(s, 'offline'); await gesichert(s); assert.equal(N.protokoll.filter((a) => a.tu === 'schreiben').length, 2); assert.equal(N.eintraege.size, 1); assert.equal((await daten(s, 'gewicht')).length, 1);
+  await setzen(s, 'gewicht', 'a', G(3)); await wartet(s, 'offline'); await gesichert(s); assert.equal(N.protokoll.filter((a) => a.tu === 'schreiben').length, 1, 'erkennt, dass es schon angekommen war'); assert.equal(N.eintraege.size, 1); assert.equal((await daten(s, 'gewicht')).length, 1);
 });
 test('zwei Tabs: sehen dasselbe, senden nur einmal', async () => {
   const N = H.neu(), a = await H.geraet(br, web, N), b = await H.tab(a.context(), web); await b.waitForFunction(() => Nala.speicher.bereit()); N.protokoll.length = 0;

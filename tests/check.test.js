@@ -26,5 +26,5 @@ test('Fehler, Grenze, offline und haengen gebliebener Check', async () => {
   await start(); await s.waitForSelector('.formular', { state: 'detached' }); await s.waitForFunction(() => /nicht geklappt/.test(document.querySelector('#ansicht').textContent), null, { timeout: 9000 });
   N.kiZahl = 5; await start(); await H.gemeldet(s, /genug Checks/); await s.evaluate(() => Nala.ui.meldungZu()); await s.click('.formular [data-blatt-zu]');
   await s.context().setOffline(true); await start(); await H.gemeldet(s, /brauchst du Internet/); await s.context().setOffline(false);
-  const M = H.neu(); M.ki = true; M.setzen('bewertungen', 'x', { status: 'laeuft', am: new Date(Date.now() - 6e5).toISOString(), fotos: [] }); const z = await H.geraet(br, web, M); await zumCheck(z); assert.match(await z.textContent('#ansicht'), /nicht geklappt/); assert.deepEqual(z.fehler, []);
+  const M = H.neu(); M.ki = true; M.setzen('bewertungen', 'x', { status: 'laeuft', am: new Date(Date.now() - 36e5).toISOString(), fotos: [] }); const z = await H.geraet(br, web, M); await zumCheck(z); assert.match(await z.textContent('#ansicht'), /nicht geklappt/); assert.deepEqual(z.fehler, []);
 });

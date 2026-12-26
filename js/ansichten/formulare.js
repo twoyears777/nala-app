@@ -30,6 +30,7 @@
     await S.schreiben(alle.map((x) => ({ ...x, wert: null })));
     N.ton('geloescht');
     const dateien = alle.flatMap((x) => [x.wert.dateiId, ...(x.wert.fotos || [])]).filter(Boolean);
+    S.dateienSpaeterWeg(dateien);
     setTimeout(() => U.meldung(`${was} gelöscht.`, { aktion: { text: 'Rückgängig', fn: () => S.schreiben(alle) }, ende: () => dateien.forEach((d) => S.dateiWeg(d)) }), 0);
   };
   const melden = (text, mehr) => { N.ton('gespeichert'); setTimeout(() => U.meldung(text, mehr), 0); };
@@ -67,6 +68,7 @@
         const frisch = alt && S.hole(sammlung, id);
         if (alt && !frisch && !alsNeu) throw weg(`Dieser Eintrag (${was})`);
         const { id: _, ...rest } = frisch || alt || {}, roh = alt ? { ...rest, ...geaendert } : w;
+        if (alt && geaendert.fotos) roh.fotos = L.anwenden({ fotos: rest.fotos }, { basis: { fotos: (__urspr || grund).fotos }, wert: { fotos: geaendert.fotos } }).fotos; // Foto vom anderen Geraet behalten
         const wert = d.umwandeln ? d.umwandeln(roh, frisch || alt, geaendert) : roh;
         await S.schreiben([{ s: sammlung, id: neueId, wert }, ...(d.dazu?.(neueId, wert, geaendert) || [])]);
         if (d.danach) d.danach(neueId, wert); else melden(`${was} gespeichert.`);
@@ -80,7 +82,7 @@
 
   F.termin = (id, v) => oeffne('termin', 'termine', 'Termin', id, v, (alt) => ({
     neuTitel: 'Neuer Termin', fokus: 'titel', standard: { art: 'tierarzt', datum: heute() },
-    ausAlt: (a) => (a?.erledigt ? { kosten: N.terminKosten(a.id)?.betrag ?? '' } : {}),
+    ausAlt: (a) => (a?.erledigt ? { kosten: N.terminKosten(a.id)?.betrag ?? '', erledigtAm: a.erledigtAm || a.datum } : {}),
     felder: [
       { n: 'art', l: 'Art', t: 'knoepfe', pflicht: true, optionen: optionen('termine', alt?.art) },
       { n: 'titel', l: 'Worum geht es?', t: 'text', pflicht: true, platz: 'z. B. Jahresuntersuchung', vorschlaege: ['Kontrolle', 'Jahresuntersuchung', 'Impfung', 'Zahnreinigung'] },
@@ -88,10 +90,15 @@
       { n: 'zeit', l: 'Uhrzeit', t: 'zeit', halb: true },
       { n: 'ort', l: 'Ort', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => ['tierarzt', 'betreuung', 'training'].includes(k.rolle)).slice(0, 4).map((k) => k.name) },
       { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'Fragen an die Praxis, mitnehmen …' },
+      { n: 'erledigtAm', l: 'Erledigt am', t: 'datum', pflicht: true, wenn: () => !!alt?.erledigt, pruefe: nichtZukunft },
       { n: 'ergebnis', l: 'Ergebnis', t: 'lang', wenn: () => !!alt?.erledigt },
       zahl('kosten', 'Kosten', 0, 100000, '€', { geld: true, platz: '0,00', wenn: () => !!alt?.erledigt }),
     ],
-    dazu: (tid, t, g) => ('kosten' in g ? kostenSetzen(tid, t, g.kosten) : []),
+    dazu: (tid, t, g) => {
+      const k = N.terminKosten(tid), mit = 'erledigtAm' in g && k && k.datum === (alt.erledigtAm || alt.datum); // Datum der Kosten geht mit
+      const l = 'kosten' in g || mit ? kostenSetzen(tid, t, 'kosten' in g ? g.kosten : k.betrag) : [];
+      return mit ? l.map((x) => (x.wert ? { ...x, wert: { ...x.wert, datum: t.erledigtAm } } : x)) : l;
+    },
     danach: (nid, w) => {
       const kommt = !w.erledigt && w.datum >= heute();
       melden(kommt ? `Termin gespeichert: ${L.relativ(w.datum, heute())}.` : 'Termin gespeichert.', kommt ? { aktion: { text: 'In den Kalender', fn: () => N.tu.kalenderEiner({ dataset: { schluessel: `termine-${nid}` } }) } } : {});
@@ -138,6 +145,7 @@
       { n: 'praxis', l: 'Praxis', t: 'text', vorschlaege: S.daten().kontakte.filter((k) => k.rolle === 'tierarzt').slice(0, 3).map((k) => k.name) },
       { n: 'notiz', l: 'Notiz', t: 'lang', platz: 'z. B. Verträglichkeit' },
     ],
+    danach: (_, w) => melden(w.naechste ? 'Impfung gespeichert.' : 'Impfung gespeichert. Ohne „Nächste fällig“ erinnert die App nicht daran.'),
   }));
 
   F.medikament = (id, v) => oeffne('medikament', 'medikamente', 'Medikament', id, v, () => ({
@@ -168,15 +176,16 @@
       { n: 'jahr', l: 'Wann im Jahr?', t: 'knoepfe', pflicht: true, optionen: [['ganz', 'Ganzjährig'], ['saison', 'Nur bestimmte Monate']] },
       { n: 'von', l: 'Von', t: 'wahl', pflicht: true, halb: true, wenn: (w) => w.jahr === 'saison', optionen: monate },
       { n: 'bis', l: 'Bis Ende', t: 'wahl', pflicht: true, halb: true, wenn: (w) => w.jahr === 'saison', optionen: monate, hilfe: 'Danach ist Pause bis zum nächsten Start.' },
-      alt && { n: 'schutz', l: 'Anzeigen, wie lange der Schutz wirkt', t: 'schalter', hilfe: 'Für Mittel wie den Zeckenschutz. Gerechnet wird ab der letzten Gabe mit dem Abstand oben. Wie lange dein Mittel wirklich wirkt, steht auf der Packung.' },
+      alt && { n: 'schutz', l: 'Anzeigen, wie lange der Schutz wirkt', t: 'schalter', hilfe: 'Für Mittel wie den Zeckenschutz. Gerechnet wird ab der letzten Gabe mit dem Abstand oben. Wie lange dein Mittel wirklich wirkt, steht auf der Packung. Änderst du den Abstand, gilt er auch für die letzte Gabe.' },
       alt && L.pflegeLetzte(alt)
         ? { n: 'letzte', l: 'Außerdem gemacht am', t: 'datum', hilfe: `Zuletzt am ${L.datumText(L.pflegeLetzte(alt))}. Ein Datum hier kommt zum Verlauf dazu. Entfernen kannst du einen Tag im Tagebuch.`, pruefe: nichtZukunft }
-        : { n: 'letzte', l: 'Zuletzt gemacht', t: 'datum', hilfe: 'Leer lassen, wenn du es nicht weißt. Dann zählt die Zeit ab heute.', pruefe: nichtZukunft },
+        : { n: 'letzte', l: 'Zuletzt gemacht', t: 'datum', hilfe: 'Leer lassen, wenn du es nicht weißt. Dann zählt die Zeit ab ' + (alt ? L.datumText(alt.ab) : 'heute') + '.', pruefe: nichtZukunft },
       { n: 'zone', l: 'Stelle an Nala', t: 'wahl', optionen: optionen('zonen'), hilfe: 'Dort leuchtet der Punkt am 3D-Modell, wenn es fällig ist.' },
       { n: 'mittel', l: 'Mittel oder Produkt', t: 'text' },
       { n: 'notiz', l: 'Notiz', t: 'lang' },
     ].filter(Boolean),
-    umwandeln: ({ letzte, jahr, von, bis, schutz, ...o }, da) => ({ ...o, schutz: typeof schutz === 'boolean' ? (schutz ? 'ja' : 'nein') : schutz, ...((jahr || (von && bis && 'saison')) === 'saison' ? { von: von || SAISON[0], bis: bis || SAISON[1] } : {}), verlauf: [...new Set([...(da?.verlauf || []), ...(letzte ? [letzte] : [])])].sort(), ab: da?.ab || heute() }),
+    // Beim Umbenennen bleibt an, was an war
+    umwandeln: ({ letzte, jahr, von, bis, schutz, ...o }, da) => ({ ...o, schutz: typeof schutz === 'boolean' ? (schutz ? 'ja' : 'nein') : schutz || (da && L.hatSchutz(da) ? 'ja' : undefined), ...((jahr || (von && bis && 'saison')) === 'saison' ? { von: von || SAISON[0], bis: bis || SAISON[1] } : {}), verlauf: [...new Set([...(da?.verlauf || []), ...(letzte ? [letzte] : [])])].sort(), ab: da?.ab || heute() }),
   }));
 
   F.gewicht = (id, v) => {
@@ -212,7 +221,7 @@
         { n: 'fotos', l: 'Fotos', t: 'fotos' },
       ],
       umwandeln: (w, alt) => {
-        const o = { ...w, staerke: w.art === 'symptom' ? Number(w.staerke) : undefined };
+        const o = { ...w, staerke: w.art === 'symptom' ? Number(w.staerke) || 1 : undefined };
         if (!alt && !o.zeit && o.datum === heute()) o.zeit = L.jetztZeit(); // Zeit erst beim Speichern stempeln
         if (w.art !== 'symptom') delete o.titel;
         if (w.art !== 'gassi') delete o.km;

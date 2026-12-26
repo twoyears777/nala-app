@@ -23,7 +23,7 @@ test('Kennwort aendern; andere Geraete werden abgemeldet; offenes Formular geht 
   await a.evaluate(() => { location.hash = 'mehr'; }); await a.click('[data-tu=kennwort]'); await a.fill('#kw-alt', 'falsch falsch'); await a.fill('#kw-neu', 'neues kennwort 1'); await a.click('.blatt [type=submit]'); await a.waitForSelector('#kw-alt-f:not([hidden])'); assert.match(await a.textContent('#kw-alt-f'), /stimmt nicht/);
   assert.equal(await a.evaluate(() => localStorage.getItem('nala.entwurf')), null, 'Kennwoerter landen nie im Entwurf');
   await a.fill('#kw-alt', N.kennwort); await a.click('.blatt [type=submit]'); await gemeldet(a, /Kennwort geändert/); assert.equal(N.kennwort, 'neues kennwort 1');
-  await form(b, 'gewicht'); await b.fill('#f-gewicht-kg', '9'); await b.evaluate(() => Nala.speicher.abgleichen()); assert.equal(await b.locator('.formular').count(), 1);
+  await form(b, 'gewicht'); await b.fill('#f-gewicht-kg', '9'); await b.evaluate(() => Nala.speicher.abgleichen()); await b.waitForSelector('#anmeldeform'); assert.equal(await b.locator('.formular').count(), 0); assert.match(await b.evaluate(() => localStorage.getItem('nala.entwurf')), /"kg":"9"/); assert.equal(await b.locator('#kennwort').isVisible(), true);
 });
 test('Abmelden: raeumt auf, warnt vor Verlust, behaelt die Darstellung', async () => {
   const N = H.neu(), s = await H.geraet(br, web, N); await s.evaluate(() => Nala.speicher.setzen('gewicht', 'a', { datum: '2026-01-01', kg: 9 })); await gesichert(s);
