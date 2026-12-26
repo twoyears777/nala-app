@@ -2,29 +2,21 @@
 const test = require('node:test'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process'), H = require('./hilfe.js'), { assert, gemeldet } = H, L = require('../js/logik.js');
 const WURZEL = path.join(__dirname, '..'), b64 = (s) => new Uint8Array(Buffer.from(s, 'base64url')), zu = (b) => Buffer.from(b).toString('base64url');
 const D = '2027-03-10', t = (n) => L.plusTage(D, n), P = (id, titel, faellig, mehr = {}) => { const p = { id, titel, gruppe: 'vorsorge', anzahl: 3, einheit: 'monate', ...mehr }; return { ...p, ab: L.plusIntervall(t(faellig), -p.anzahl, p.einheit) }; };
-const morgens = (d) => L.mitteilungMorgens({ profil: { name: 'Nala' }, termine: [], impfungen: [], pflege: [], medikamente: [], ...d }, D);
 
-test('morgens nur Wichtiges', () => {
-  assert.equal(morgens({}), null);
-  assert.equal(morgens({ pflege: [P('a', 'Fell bürsten', 0, { gruppe: 'pflege', anzahl: 3, einheit: 'tage' }), P('b', 'Krallen', -3, { gruppe: 'pflege' }), P('c', 'Zecken absuchen', 0, { anzahl: 1, einheit: 'tage' })] }), null, 'Fellpflege und Taegliches nicht');
-  assert.deepEqual(morgens({ pflege: [P('z', 'Zecken- und Flohschutz', 0, { gruppe: 'pflege' }), P('e', 'Entwurmung', 0)] }), { titel: 'Heute für Nala', text: 'Entwurmung ist heute dran\nZecken- und Flohschutz ist heute dran' });
-  const an = (n) => !!morgens({ pflege: [P('z', 'Zeckenschutz', n)] }); assert.deepEqual([1, 0, -1, -2, -3, -4, -7, -14, -28, -29, -35].filter(an), [0, -3, -7, -14, -28], 'mahnt nicht taeglich');
-  assert.equal(morgens({ pflege: [P('z', 'Zeckenschutz', -3)] }).text, 'Zeckenschutz: seit 3 Tagen fällig');
-  assert.equal(morgens({ pflege: [{ ...P('z', 'Zeckenschutz', 0), ab: '2026-06-01', von: '04', bis: '09', verlauf: ['2026-09-20'] }] }), null, 'in der Pause still');
-  assert.match(L.mitteilungMorgens({ pflege: [{ ...P('z', 'Zeckenschutz', 0), ab: '2026-06-01', von: '04', bis: '09', verlauf: ['2026-09-20'] }] }, '2027-04-01').text, /Zeckenschutz ist heute dran/, 'am Ende der Pause');
-  const T = (n, m = {}) => ({ id: 't', titel: 'Kontrolle', art: 'tierarzt', datum: t(n), zeit: '10:30', ...m });
-  assert.deepEqual(morgens({ termine: [T(1)] }), { titel: 'Erinnerung für Nala', text: 'Morgen um 10:30 Uhr: Kontrolle' }); assert.deepEqual(morgens({ termine: [T(0, { zeit: undefined })] }), { titel: 'Heute für Nala', text: 'Kontrolle' });
-  for (const x of [T(2), T(-1), T(-7), T(0, { erledigt: true })]) assert.equal(morgens({ termine: [x] }), null);
-  const i = [{ id: 'i', name: 'Tollwut', datum: '2024-03-24', naechste: t(14) }]; assert.match(morgens({ impfungen: i }).text, /Impfung: Tollwut ist in 2 Wochen fällig/); assert.equal(morgens({ impfungen: i, termine: [T(9, { art: 'impfung' })] }), null, 'Termin steht schon');
-  assert.equal(morgens({ profil: { name: 'Nala', geburtstag: '2020-03-10' } }), null);
-  assert.match(morgens({ pflege: Array.from({ length: 6 }, (_, n) => P('p' + n, 'Vorsorge ' + n, 0)) }).text, /Vorsorge 3 ist heute dran\nund 2 weitere Sachen$/);
-});
-test('zur richtigen Zeit, einmal, Medikamente zur Uhrzeit', () => {
-  const d = { profil: { name: 'Nala' }, pflege: [P('z', 'Zeckenschutz', 0)], medikamente: [{ id: 'm', name: 'Tropfen', dosis: '5', start: t(-5), alleTage: 1, zeiten: ['08:00', '23:57'] }, { id: 'n', name: 'Tablette', start: t(-5), alleTage: 1, zeiten: ['08:00'] }], tage: {} };
-  const s = (jetzt, zeit, x = d) => L.mitteilungen(x, D, jetzt, zeit).map((m) => m.schluessel);
-  assert.deepEqual(s('08:59'), [`gabe-${D}-08:00`]); assert.deepEqual(s('09:00'), [`morgens-${D}`]); assert.deepEqual(s('09:55', '10:00'), []); assert.deepEqual(s('10:00', '10:00'), [`morgens-${D}`]); assert.deepEqual(s('11:59'), [`morgens-${D}`]); assert.deepEqual(s('12:00'), []);
-  assert.deepEqual(s('07:59'), []); assert.equal(L.mitteilungen(d, D, '08:00')[0].text, 'Tablette\nTropfen, 5'); assert.deepEqual(s('00:00'), [`gabe-${t(-1)}-23:57`], 'ueber Mitternacht');
-  assert.equal(L.mitteilungen({ ...d, tage: { [D]: { gaben: { m_0800: 'x' } } } }, D, '08:05')[0].text, 'Tablette', 'Gegebenes nicht mehr'); assert.deepEqual(s('08:05', '09:00', { ...d, tage: { [D]: { gaben: { m_0800: 'x', n_0800: 'x' } } } }), []);
+test('nur Zeckenschutz und Termine, nur am Tag selbst', () => {
+  const Z = (n, m) => ({ pflege: [P('z', 'Zecken- und Flohschutz', n, m)] }), T = (n, m = {}) => ({ termine: [{ id: 't', titel: 'Kontrolle', art: 'tierarzt', datum: t(n), zeit: '10:30', ...m }] });
+  const m = (d, jetzt = '09:00', zeit) => L.mitteilungen({ profil: { name: 'Nala' }, ...d }, D, jetzt, zeit), text = (d) => m(d)[0]?.text;
+  assert.deepEqual(m({ ...Z(0), ...T(0) }), [{ schluessel: `morgens-${D}`, titel: 'Heute für Nala', text: 'Kontrolle um 10:30 Uhr\nZecken- und Flohschutz ist heute dran', dauer: 21600 }]);
+  assert.equal(text(T(0, { zeit: undefined })), 'Kontrolle'); assert.equal(text(Z(0, { gruppe: 'pflege' })), 'Zecken- und Flohschutz ist heute dran');
+  for (const n of [-28, -14, -7, -3, -1, 1, 2, 14]) assert.deepEqual([m(Z(n)), m(T(n))], [[], []], `Tag ${n}`);
+  assert.deepEqual(m(T(0, { erledigt: true })), []); assert.deepEqual(m({}), []);
+  // Alles andere meldet sich nie, zu keiner Uhrzeit
+  const rest = { profil: { name: 'Nala', geburtstag: '2020-03-10' }, pflege: [P('e', 'Entwurmung', 0), P('f', 'Fell bürsten', 0, { gruppe: 'pflege' }), P('s', 'Zecken absuchen', 0)], impfungen: [{ id: 'i', name: 'Tollwut', datum: '2024-03-10', naechste: D }], medikamente: [{ id: 'm', name: 'Tropfen', start: t(-5), alleTage: 1, zeiten: ['08:00', '09:00', '20:00'] }], tage: {} };
+  for (let s = 0; s < 24; s++) assert.deepEqual(m(rest, `${String(s).padStart(2, '0')}:00`), [], `${s} Uhr`);
+  // Uhrzeit
+  const an = (jetzt, zeit) => m(T(0), jetzt, zeit).length; assert.deepEqual([an('08:59'), an('09:00'), an('11:59'), an('12:00'), an('09:55', '10:00'), an('10:00', '10:00')], [0, 1, 1, 0, 0, 1]);
+  // Schutz nur April bis September: im Winter still, am 1. April dran
+  const pause = { pflege: [{ ...P('z', 'Zeckenschutz', 0), ab: '2026-06-01', von: '04', bis: '09', verlauf: ['2026-09-20'] }] }; assert.deepEqual(m(pause), []); assert.equal(L.mitteilungen(pause, '2027-04-01', '09:00').length, 1);
 });
 test('Verschluesselung und Absender: Beispiel aus RFC 8291, Adressen', async () => {
   const p = await import('../server/nala-mitteilungen/push.ts'), EC = { name: 'ECDH', namedCurve: 'P-256' };
@@ -69,7 +61,7 @@ test('einschalten, Uhrzeit aendern, ausschalten, abmelden', async () => {
   N.push.clear(); await s.evaluate((x) => localStorage.setItem('nala.sitzung', JSON.stringify(x)), N.sitzung()); await s.reload(); for (let i = 0; i < 60 && !N.push.size; i++) await s.waitForTimeout(50); assert.equal([...N.push.values()][0]?.uhrzeit, '10:00');
   await s.waitForFunction(() => { const x = document.querySelector('#mitteilungsschalter'); return x && !x.disabled; });
   await schalter(s); await gemeldet(s, /Mitteilungen sind aus/); assert.equal(N.push.size, 0); assert.equal(await an(s), false);
-  await s.evaluate(() => Nala.ui.gehe('termine')); await s.click('[data-tu=mitteilungenAn]'); await gemeldet(s, /Mitteilungen sind an/); assert.equal(await s.locator('[data-tu=mitteilungenAn]').count(), 0); assert.equal(N.push.size, 1);
+  await schalter(s); await gemeldet(s, /Mitteilungen sind an/); assert.equal(N.push.size, 1);
   await s.evaluate(() => Nala.speicher.abmelden()); await s.waitForTimeout(200); assert.equal(await s.evaluate(async () => (await (await navigator.serviceWorker.ready).pushManager.getSubscription()) === null && localStorage.getItem('nala.mitteilungen') === null), true);
   assert.deepEqual(s.fehler, []);
 });

@@ -7,7 +7,7 @@ import "https://raw.githubusercontent.com/twoyears777/nala-app/a0c8b018b4e00f96f
 
 type Wert = Record<string, unknown>;
 type Mitteilung = { schluessel: string; titel: string; text: string; dauer: number };
-type Logik = { plusTage(tag: string, n: number): string; zeitGueltig(s: string): boolean; mitteilungen(d: unknown, heute: string, jetzt: string, morgens: string): Mitteilung[] };
+type Logik = { zeitGueltig(s: string): boolean; mitteilungen(d: unknown, heute: string, jetzt: string, morgens: string): Mitteilung[] };
 const L = (globalThis as unknown as { Nala: { logik: Logik } }).Nala.logik;
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const KOPF = {
@@ -37,12 +37,11 @@ const schicken = async (abo: Abo, m: Mitteilung, paar: Paar) => {
 const takt = async () => {
   const t = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map((p) => [p.type, p.value]));
   const heute = `${t.year}-${t.month}-${t.day}`, jetzt = `${t.hour}:${t.minute}`;
-  const { abos, eintraege } = await ruf("nala_push_lage", { p_tage: [L.plusTage(heute, -1), heute] }) as { abos: (Abo & { id: string; uhrzeit: string })[]; eintraege: { sammlung: string; id: string; wert: Wert }[] };
+  const { abos, eintraege } = await ruf("nala_push_lage", {}) as { abos: (Abo & { id: string; uhrzeit: string })[]; eintraege: { sammlung: string; id: string; wert: Wert }[] };
   if (!abos.length) return { geraete: 0, gesendet: 0 };
   const liste = (s: string) => eintraege.filter((e) => e.sammlung === s).map((e) => ({ ...e.wert, id: e.id }));
   const d = {
-    profil: { name: "Nala", ...eintraege.find((e) => e.sammlung === "profil")?.wert }, termine: liste("termine"), impfungen: liste("impfungen"), medikamente: liste("medikamente"), pflege: liste("pflege"),
-    tage: Object.fromEntries(eintraege.filter((e) => e.sammlung === "tage").map((e) => [e.id, e.wert])),
+    profil: { name: "Nala", ...eintraege.find((e) => e.sammlung === "profil")?.wert }, termine: liste("termine"), pflege: liste("pflege"),
   };
   const paar = await paarHolen(), je = await Promise.all(abos.map(async (abo) => {
     let n = 0;
@@ -76,7 +75,7 @@ async function bearbeiten(req: Request) {
       const e = await ruf("nala_push_an", { p_token: sitzung, p_endpoint: abo.endpoint, p_p256dh: abo.p256dh, p_auth: abo.auth, p_uhrzeit: uhrzeit });
       if (e === "voll") throw new Abbruch("push_voll", 429);
       // Neues Geraet: gleich eine schicken, damit man sieht, dass es klappt
-      if (e === "neu" && !(await schicken(abo, { schluessel: "an", titel: "Mitteilungen sind an", text: `Morgens um ${uhrzeit} Uhr erfährst du hier, wenn etwas Wichtiges ansteht.`, dauer: 600 }, await paarHolen()))) {
+      if (e === "neu" && !(await schicken(abo, { schluessel: "an", titel: "Mitteilungen sind an", text: `Morgens um ${uhrzeit} Uhr erfährst du hier, wenn Zeckenschutz oder ein Termin dran ist.`, dauer: 600 }, await paarHolen()))) {
         await ruf("nala_push_aus", { p_endpoint: abo.endpoint });
         throw new Abbruch("push", 502);
       }

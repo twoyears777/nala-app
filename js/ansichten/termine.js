@@ -35,7 +35,6 @@
       const { d, heute, faellig } = N.lage();
       return h`<div class="umschalter" role="group" aria-label="Darstellung"><button type="button" data-tu="terminart" data-art="liste" data-k="al" aria-pressed="${art === 'liste'}">Liste</button><button type="button" data-tu="terminart" data-art="monat" data-k="am" aria-pressed="${art === 'monat'}">Monat</button></div>
       ${art === 'monat' ? kalender(d, faellig, heute) : liste(d, faellig, heute)}
-      ${N.mitteilungen.moeglich() && !N.mitteilungen.an() ? h`<button type="button" class="breitknopf" data-tu="mitteilungenAn">${N.symbol('glocke')}<span><b>Mitteilungen einschalten</b><small>Das Handy meldet sich, wenn etwas Wichtiges ansteht</small></span>${N.symbol('weiter')}</button>` : ''}
       ${faellig.length || d.medikamente.length ? h`<button type="button" class="breitknopf" data-tu="erinnern">${N.symbol('kalender')}<span><b>In den Handy-Kalender</b><small>Alle Termine als Datei für deinen Kalender</small></span>${N.symbol('weiter')}</button>` : ''}`;
     },
   };

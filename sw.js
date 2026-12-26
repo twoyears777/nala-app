@@ -1,7 +1,7 @@
 /* Service Worker: haelt die Dateien der App bereit, damit sie ohne Internet startet.
    Antworten des Servers und Fotos gehen hier nicht durch und werden nie aufgehoben.
    FASSUNG und DATEIEN schreibt werkzeug/fassung.js. Nach jeder Aenderung an der App: node werkzeug/fassung.js */
-const FASSUNG = '687865dda21c';
+const FASSUNG = '73f66369cd53';
 const DATEIEN = {
  "css/app.css": "sha256-PGl5RBhdlW2q3QJgPIEMebljqrZRz5RjVwy1EZCAjCA=",
  "index.html": "sha256-9QKFhQ7qys10mQ0zfSkCy7UYHNDRm7X73/KR9MJ/xkc=",
@@ -12,14 +12,14 @@ const DATEIEN = {
  "js/ansichten/mehr.js": "sha256-LkQyPFCzMCCo5QonTVwgMzqJLtaYdqOoT1y0vJfB3aM=",
  "js/ansichten/start.js": "sha256-7L6FfEQNwQCSUuTHdCoL66v6W30hYTxTj7sWMx5m438=",
  "js/ansichten/tagebuch.js": "sha256-TvT7i4PBsZlTHdKWo1QoA2ImWlCCzxTCoKMRl3CRPn8=",
- "js/ansichten/termine.js": "sha256-VcKnImeiqLpBvxr8VTS831X2lnzfAVEyXyIPE8jsi5s=",
+ "js/ansichten/termine.js": "sha256-93071jdQ3VUkVfZkP3rS6+dDur1CthDVzxJxOUHlVc8=",
  "js/app.js": "sha256-l/eTAacXlOv43xNCM1YQQodXS57+HX7Vmj2aUlc/05o=",
  "js/darstellung.js": "sha256-Pkpwaiiwqj1s2LkdSBoksm2+L9W/QVvnYCZoH4yLezA=",
  "js/hund3d.js": "sha256-jTPKb2/68ucpYXELM65BPRV/EA3O1+fdWLz/iM7cfEo=",
  "js/kern.js": "sha256-GgTRB6ym7DpCE9RIZc+icAA54DtdF2G12AHwz5Ro1Fc=",
  "js/klang.js": "sha256-HHul9J90c4jnxuGiMBF+eOFyfgmSX63QfVuOKP4783s=",
- "js/logik.js": "sha256-G6Ma7Lax4ms+cgVuBC6OmsDmMXIIT6AUmM9I457FHEE=",
- "js/mitteilungen.js": "sha256-NNFjik+cdZj/8/WSSMAP0mHwwuh4qSnm3v00C41pIWs=",
+ "js/logik.js": "sha256-923sRW+x8SvNfsd9sxccUmZhUEriB6+t5DzKP2f1oGc=",
+ "js/mitteilungen.js": "sha256-HQXygAZCSx9/1s2Lo/lrWk84szCKGnEuP7wiyHz4aqY=",
  "js/modell-daten.js": "sha256-MlOnESfNMS5tYUP6WthsyimrNvrDPpOdHa1jRw4vKd8=",
  "js/speicher.js": "sha256-DpIC1a0kh4f7fCS4IxdSFz1zMIZkt+o8NN562IItX0Y=",
  "js/symbole.js": "sha256-xtahFdC8bVh+xChRUz8d9KyRqfP3l/gpOef0MwrdKlY=",
@@ -62,7 +62,7 @@ self.addEventListener('message', (e) => { if (e.data === 'uebernehmen') self.ski
 // Mitteilungen: der Server schickt {titel, text, marke}. Gleiche marke ersetzt die vorige, statt sich zu stapeln.
 self.addEventListener('push', (e) => e.waitUntil((async () => {
   let m = {}; try { m = e.data.json(); } catch { /* unlesbar: trotzdem etwas zeigen, das verlangen die Handys */ }
-  await self.registration.showNotification(m.titel || 'Nala', { body: m.text || 'Es steht etwas Wichtiges an.', tag: m.marke || 'nala', lang: 'de', icon: 'symbole/symbol-192.png', badge: 'symbole/abzeichen-96.png' });
+  await self.registration.showNotification(m.titel || 'Nala', { body: m.text || 'Heute steht etwas an.', tag: m.marke || 'nala', lang: 'de', icon: 'symbole/symbol-192.png', badge: 'symbole/abzeichen-96.png' });
 })()));
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

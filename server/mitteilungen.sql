@@ -42,11 +42,11 @@ end $$;
 create function public.nala_push_aus(p_endpoint text) returns void language sql set search_path to '' as
 $$ delete from public.nala_push where endpoint = p_endpoint $$;
 
-create function public.nala_push_lage(p_tage text[]) returns jsonb language sql stable set search_path to '' as $$
+create function public.nala_push_lage() returns jsonb language sql stable set search_path to '' as $$
   select jsonb_build_object(
     'abos', (select coalesce(jsonb_agg(jsonb_build_object('id', id, 'endpoint', endpoint, 'p256dh', p256dh, 'auth', auth, 'uhrzeit', uhrzeit)), '[]'::jsonb) from public.nala_push),
     'eintraege', (select coalesce(jsonb_agg(jsonb_build_object('sammlung', sammlung, 'id', id, 'wert', wert)), '[]'::jsonb) from public.nala_eintraege
-      where wert is not null and (sammlung in ('profil', 'termine', 'impfungen', 'medikamente', 'pflege') or (sammlung = 'tage' and id = any(p_tage)))))
+      where wert is not null and sammlung in ('profil', 'termine', 'pflege')))
 $$;
 
 -- Vor dem Senden belegen: wahr nur beim ersten Mal, auch wenn zwei Laeufe sich ueberschneiden
