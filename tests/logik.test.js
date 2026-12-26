@@ -21,6 +21,17 @@ test('Alter und Geburtstag', () => {
   assert.equal(L.menschenjahre('2024-12-26', '2026-12-26'), 24);
 });
 test('Zahlen', () => { for (const [a, b] of [['12,5', 12.5], ['12.5', 12.5], ['1.234,56', 1234.56], ['', null], ['abc', null], ['1,2,3', null], [' 7 ', 7], ['-3', -3], [NaN, null]]) assert.equal(L.zahl(a), b, String(a)); });
+test('Pflege: Saison mit Pause', () => {
+  const z = { anzahl: 3, einheit: 'monate', von: '05', bis: '10', ab: '2026-12-26' }, n = (o, heute) => L.pflegeNaechste({ ...z, ...o }, heute);
+  assert.equal(n({}, '2026-12-26'), '2027-05-01', 'im Winter angelegt'); assert.equal(n({ verlauf: ['2027-05-03'] }, '2027-05-03'), '2027-08-03');
+  assert.equal(n({ verlauf: ['2027-08-03'] }, '2027-08-03'), '2028-05-01', 'faellt in die Pause'); assert.equal(n({ verlauf: ['2027-05-03'] }, '2027-10-31'), '2027-08-03', 'in der Saison ueberfaellig');
+  assert.equal(n({ verlauf: ['2027-05-03'] }, '2027-11-01'), '2028-05-01', 'liegen geblieben, Pause beginnt'); assert.equal(n({ verlauf: ['2027-05-03'] }, '2028-05-20'), '2028-05-01');
+  assert.equal(n({ verlauf: ['2027-04-20'] }, '2027-05-02'), '2027-07-20', 'kurz vor dem Start gegeben'); assert.equal(n({ ab: '2027-06-10' }, '2027-06-10'), '2027-09-10');
+  const w = { von: '10', bis: '03' }; assert.equal(n({ ...w, ab: '2026-06-01' }, '2026-06-01'), '2026-10-01'); assert.equal(n({ ...w, verlauf: ['2026-12-20'] }, '2027-01-05'), '2027-03-20'); assert.equal(n({ ...w, verlauf: ['2026-09-20'] }, '2027-01-05'), '2026-12-20'); assert.equal(n({ ...w, verlauf: ['2026-02-01'] }, '2027-02-05'), '2026-10-01');
+  assert.equal(n({ von: '01', bis: '12' }, '2027-11-01'), '2027-03-26', 'alle Monate = ganzjaehrig'); assert.equal(n({ von: '04', bis: '03' }, '2027-11-01'), '2027-03-26');
+  assert.equal(L.saisonText(z), 'Mai bis Oktober'); const f = L.faelligkeiten({ pflege: [{ ...z, id: 'z', titel: 'Z' }] }, '2026-12-26')[0]; assert.equal(f.pause, true); assert.equal(f.status, 'spaeter');
+  assert.equal(L.pruefen('pflege', { ...z, titel: 'Z', von: '13' }).von, undefined);
+});
 test('Pflege: Wiederholung', () => {
   const p = { anzahl: 1, einheit: 'monate', ab: '2027-01-31' };
   assert.equal(L.pflegeNaechste(p), '2027-02-28'); assert.equal(L.pflegeNaechste({ ...p, verlauf: ['2027-02-10', '2027-03-31'] }), '2027-04-30'); assert.equal(L.pflegeNaechste({ anzahl: 2, einheit: 'wochen', ab: '2026-12-26' }), '2027-01-09');

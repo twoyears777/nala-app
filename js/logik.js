@@ -33,7 +33,7 @@
 
   const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
   const TAGE = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
-  L.MONATE = MONATE; L.TAGE = TAGE;
+  L.MONATE = MONATE; L.TAGE = TAGE; L.MONATSNR = MONATE.map((_, i) => zwei(i + 1));
   L.datumText = (s) => (L.datumGueltig(s) ? `${+s.slice(8)}. ${MONATE[+s.slice(5, 7) - 1]} ${s.slice(0, 4)}` : '');
   L.datumKurz = (s) => (L.datumGueltig(s) ? `${s.slice(8)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '');
   L.relativ = (s, heute) => {
@@ -117,7 +117,7 @@
     termine: { art: W('tierarzt', 'impfung', 'friseur', 'training', 'betreuung', 'sonstiges'), titel: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, ort: T(200), notiz: T(4000), erledigt: B, erledigtAm: D, ergebnis: T(4000), folgeId: T(120) },
     impfungen: { name: { ...T(120), pflicht: 1 }, datum: { ...D, pflicht: 1 }, naechste: D, mittel: T(120), charge: T(60), praxis: T(120), notiz: T(2000) },
     medikamente: { name: { ...T(120), pflicht: 1 }, dosis: T(120), grund: T(200), start: { ...D, pflicht: 1 }, ende: D, alleTage: { ...Zahl(1, 365), ganz: 1 }, zeiten: { t: 'zeiten' }, pausiert: B, notiz: T(2000), frueher: { t: 'plaene' } },
-    pflege: { titel: { ...T(120), pflicht: 1 }, gruppe: W('vorsorge', 'pflege'), zone: { t: 'wahl', werte: L.ZONEN }, anzahl: { ...Zahl(1, 365), ganz: 1, pflicht: 1 }, einheit: { ...W(...L.EINHEITEN), pflicht: 1 }, ab: { ...D, pflicht: 1 }, verlauf: { t: 'daten' }, mittel: T(120), notiz: T(2000) },
+    pflege: { titel: { ...T(120), pflicht: 1 }, gruppe: W('vorsorge', 'pflege'), zone: { t: 'wahl', werte: L.ZONEN }, anzahl: { ...Zahl(1, 365), ganz: 1, pflicht: 1 }, einheit: { ...W(...L.EINHEITEN), pflicht: 1 }, ab: { ...D, pflicht: 1 }, von: W(...L.MONATSNR), bis: W(...L.MONATSNR), verlauf: { t: 'daten' }, mittel: T(120), notiz: T(2000) },
     gewicht: { datum: { ...D, pflicht: 1 }, kg: { ...Zahl(0.1, 150), pflicht: 1 }, notiz: T(500) },
     tagebuch: { art: { ...W('gassi', 'symptom', 'futter', 'verdauung', 'training', 'notiz'), pflicht: 1 }, datum: { ...D, pflicht: 1 }, zeit: Z, titel: T(120), text: T(4000), minuten: Zahl(0, 1440), km: Zahl(0, 200), staerke: { ...Zahl(1, 3), ganz: 1 }, fotos: { t: 'ids' } },
     befunde: { art: { ...W('allergie', 'erkrankung', 'operation', 'sonstiges'), pflicht: 1 }, name: { ...T(160), pflicht: 1 }, seit: D, vorbei: B, notiz: T(4000) },
@@ -177,7 +177,19 @@
   const BALD = 14;
   L.status = (tage) => (tage < 0 ? 'ueberfaellig' : tage === 0 ? 'heute' : tage <= BALD ? 'bald' : 'spaeter');
   L.pflegeLetzte = (p) => (p.verlauf && p.verlauf.length ? p.verlauf[p.verlauf.length - 1] : null);
-  L.pflegeNaechste = (p) => L.plusIntervall(L.pflegeLetzte(p) || p.ab, p.anzahl, p.einheit);
+  /** Aufgabe nur in bestimmten Monaten (von/bis = '01'..'12', auch ueber den Jahreswechsel). Alle zwoelf Monate = keine Saison. */
+  L.saison = (p) => (p.von && p.bis && +p.bis % 12 + 1 !== +p.von ? { von: p.von, bis: p.bis } : null);
+  L.inSaison = (p, tag) => { const s = L.saison(p), m = tag.slice(5, 7); return !s || (s.von <= s.bis ? m >= s.von && m <= s.bis : m >= s.von || m <= s.bis); };
+  L.saisonText = (p) => { const s = L.saison(p); return !s ? '' : s.von === s.bis ? `nur im ${MONATE[+s.von - 1]}` : `${MONATE[+s.von - 1]} bis ${MONATE[+s.bis - 1]}`; };
+  /** Erster Tag der Saison, in der der Tag liegt, sonst der naechsten */
+  const saisonStart = (p, tag) => { const j = +tag.slice(0, 4), m = tag.slice(5, 7); return `${j + (L.inSaison(p, tag) ? (m < p.von ? -1 : 0) : m > p.von ? 1 : 0)}-${p.von}-01`; };
+  /** Ausserhalb der Saison ist Pause: Was in die Pause faellt oder vor ihr liegen blieb, ist zum naechsten Saisonstart dran. */
+  L.pflegeNaechste = (p, heute) => {
+    const letzte = L.pflegeLetzte(p), d = L.plusIntervall(letzte || p.ab, p.anzahl, p.einheit);
+    if (!L.saison(p)) return d;
+    const tag = !letzte && !L.inSaison(p, p.ab) ? saisonStart(p, p.ab) : L.inSaison(p, d) ? d : saisonStart(p, d), start = heute ? saisonStart(p, heute) : tag;
+    return tag < start ? start : tag;
+  };
   const gleich = (s) => (s || '').toLowerCase().replace(/[^a-z0-9äöüß]/g, '');
   const neuer = (a, b) => (a.datum === b.datum ? (a.erstellt || 0) - (b.erstellt || 0) : a.datum < b.datum ? -1 : 1);
   /** Je Impfung zaehlt nur der neueste Eintrag. */
@@ -195,7 +207,7 @@
     const dazu = (o) => { o.tage = L.tageBis(heute, o.datum); o.status = L.status(o.tage); o.schluessel = `${o.quelle}-${o.id}`; l.push(o); };
     for (const t of d.termine || []) if (!t.erledigt) dazu({ quelle: 'termine', id: t.id, titel: t.titel, datum: t.datum, zeit: t.zeit, ort: t.ort, art: t.art || 'sonstiges', zone: null });
     for (const i of L.aktuelleImpfungen(d.impfungen || [])) if (i.naechste) dazu({ quelle: 'impfungen', id: i.id, titel: `Impfung: ${i.name}`, datum: i.naechste, art: 'impfung', zone: 'nacken' });
-    for (const p of d.pflege || []) dazu({ quelle: 'pflege', id: p.id, titel: p.titel, datum: L.pflegeNaechste(p), art: p.gruppe || 'pflege', zone: p.zone || null });
+    for (const p of d.pflege || []) dazu({ quelle: 'pflege', id: p.id, titel: p.titel, datum: L.pflegeNaechste(p, heute), art: p.gruppe || 'pflege', zone: p.zone || null, pause: !L.inSaison(p, heute) });
     const g = d.profil && L.geburtstag(d.profil.geburtstag, heute);
     if (g && !d.profil.ungefaehr) dazu({ quelle: 'profil', id: 'nala', titel: `${d.profil.name || 'Nala'} wird ${g.wird}`, datum: g.datum, art: 'geburtstag', zone: null });
     return l.sort((a, b) => a.datum.localeCompare(b.datum) || (a.zeit || '99').localeCompare(b.zeit || '99') || a.titel.localeCompare(b.titel, 'de'));

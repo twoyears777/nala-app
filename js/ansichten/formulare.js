@@ -156,13 +156,18 @@
     umwandeln: (w, alt) => (alt ? L.planWechsel(alt, w, heute()) : w),
   }));
 
+  const monate = L.MONATE.map((m, i) => [L.MONATSNR[i], m]), SAISON = ['03', '11']; // Vorschlag: Hauptzeit der Zecken
   F.pflege = (id, v) => oeffne('pflege', 'pflege', 'Aufgabe', id, v, (alt) => ({
     neuTitel: 'Neue Pflege-Aufgabe', fokus: 'titel', standard: { gruppe: 'pflege', anzahl: 1, einheit: 'wochen', zone: '' },
+    ausAlt: (a) => ({ jahr: a && L.saison(a) ? 'saison' : 'ganz', von: a?.von || SAISON[0], bis: a?.bis || SAISON[1] }),
     felder: [
       { n: 'titel', l: 'Was ist zu tun?', t: 'text', pflicht: true, platz: 'z. B. Krallen kontrollieren' },
       { n: 'gruppe', l: 'Bereich', t: 'knoepfe', pflicht: true, optionen: [['pflege', 'Pflege', 'buerste'], ['vorsorge', 'Vorsorge', 'schild']] },
       zahl('anzahl', 'Alle', 1, 365, '', { pflicht: true, ganz: true, halb: true }),
       { n: 'einheit', l: 'Zeitraum', t: 'wahl', pflicht: true, halb: true, optionen: [['tage', 'Tage'], ['wochen', 'Wochen'], ['monate', 'Monate']] },
+      { n: 'jahr', l: 'Wann im Jahr?', t: 'knoepfe', pflicht: true, optionen: [['ganz', 'Ganzjährig'], ['saison', 'Nur bestimmte Monate']] },
+      { n: 'von', l: 'Von', t: 'wahl', pflicht: true, halb: true, wenn: (w) => w.jahr === 'saison', optionen: monate },
+      { n: 'bis', l: 'Bis Ende', t: 'wahl', pflicht: true, halb: true, wenn: (w) => w.jahr === 'saison', optionen: monate, hilfe: 'Danach ist Pause bis zum nächsten Start.' },
       alt && L.pflegeLetzte(alt)
         ? { n: 'letzte', l: 'Außerdem gemacht am', t: 'datum', hilfe: `Zuletzt am ${L.datumText(L.pflegeLetzte(alt))}. Ein Datum hier kommt zum Verlauf dazu. Entfernen kannst du einen Tag im Tagebuch.`, pruefe: nichtZukunft }
         : { n: 'letzte', l: 'Zuletzt gemacht', t: 'datum', hilfe: 'Leer lassen, wenn du es nicht weißt. Dann zählt die Zeit ab heute.', pruefe: nichtZukunft },
@@ -170,7 +175,7 @@
       { n: 'mittel', l: 'Mittel oder Produkt', t: 'text' },
       { n: 'notiz', l: 'Notiz', t: 'lang' },
     ],
-    umwandeln: ({ letzte, ...o }, da) => ({ ...o, verlauf: [...new Set([...(da?.verlauf || []), ...(letzte ? [letzte] : [])])].sort(), ab: da?.ab || heute() }),
+    umwandeln: ({ letzte, jahr, von, bis, ...o }, da) => ({ ...o, ...((jahr || (von && bis && 'saison')) === 'saison' ? { von: von || SAISON[0], bis: bis || SAISON[1] } : {}), verlauf: [...new Set([...(da?.verlauf || []), ...(letzte ? [letzte] : [])])].sort(), ab: da?.ab || heute() }),
   }));
 
   F.gewicht = (id, v) => {
@@ -295,7 +300,7 @@
     { titel: 'Ohren kontrollieren', gruppe: 'pflege', zone: 'ohren', anzahl: 2, einheit: 'wochen', info: 'Auf Rötung, Geruch und Schmutz achten.', an: true },
     { titel: 'Krallen und Ballen kontrollieren', gruppe: 'pflege', zone: 'pfoten', anzahl: 4, einheit: 'wochen', info: 'Im Winter auch auf Streusalz achten.', an: true },
     { titel: 'Entwurmung oder Kotprobe', gruppe: 'vorsorge', zone: 'bauch', anzahl: 3, einheit: 'monate', info: 'ESCCAP rät allgemein zu mindestens viermal im Jahr. Wie oft bei euch, sagt die Praxis.', an: true },
-    { titel: 'Zecken- und Flohschutz', gruppe: 'vorsorge', zone: 'nacken', anzahl: 4, einheit: 'wochen', info: 'Den Abstand gibt das Mittel vor. Bitte an die Packung anpassen.', an: false },
+    { titel: 'Zecken- und Flohschutz', gruppe: 'vorsorge', zone: 'nacken', anzahl: 3, einheit: 'monate', von: '03', bis: '11', info: 'Abstand und Monate kannst du ändern. Wie lange das Mittel wirkt, steht auf der Packung. Ob auch im Winter, sagt die Praxis.', an: false },
     { titel: 'Jahresuntersuchung', gruppe: 'vorsorge', zone: 'brust', anzahl: 12, einheit: 'monate', info: 'Einmal im Jahr durchchecken lassen, ältere Hunde eher öfter.', an: true },
     { titel: 'Augen reinigen', gruppe: 'pflege', zone: 'augen', anzahl: 1, einheit: 'wochen', info: 'Mit einem weichen, feuchten Tuch.', an: false },
   ];
@@ -306,7 +311,7 @@
     if (!offen.length) return U.meldung('Alle Vorlagen sind schon im Plan.');
     const b = U.blatt({
       titel: 'Pflegeplan zusammenstellen',
-      inhalt: () => h`<p class="hinweistext">Übliche Richtwerte, die Zeit zählt ab heute. Du kannst später alles anpassen.</p><ul class="auswahl">${offen.map((x, i) => h`<li><label><input type="checkbox" id="vorlage-${i}" ${x.an ? h`checked` : ''}><span><b>${x.titel}</b><small>${L.intervallText(x.anzahl, x.einheit).replace(/^./, (c) => c.toUpperCase())}. ${x.info}</small></span></label></li>`)}</ul>`,
+      inhalt: () => h`<p class="hinweistext">Übliche Richtwerte, die Zeit zählt ab heute. Du kannst später alles anpassen.</p><ul class="auswahl">${offen.map((x, i) => h`<li><label><input type="checkbox" id="vorlage-${i}" ${x.an ? h`checked` : ''}><span><b>${x.titel}</b><small>${[L.intervallText(x.anzahl, x.einheit).replace(/^./, (c) => c.toUpperCase()), L.saisonText(x)].filter(Boolean).join(', ')}. ${x.info}</small></span></label></li>`)}</ul>`,
       fuss: h`<button type="button" class="knopf haupt" data-los>In den Plan übernehmen</button>`,
     });
     const los = N.$('[data-los]', b.el);
@@ -315,7 +320,7 @@
       if (!wahl.length) return U.meldung('Bitte mindestens eine Aufgabe ankreuzen.');
       los.disabled = true;
       try {
-        await S.schreiben(wahl.map(({ titel, gruppe, zone, anzahl, einheit }) => ({ s: 'pflege', id: N.neueId(), wert: { titel, gruppe, zone, anzahl, einheit, ab: heute(), verlauf: [] } })));
+        await S.schreiben(wahl.map(({ titel, gruppe, zone, anzahl, einheit, von, bis }) => ({ s: 'pflege', id: N.neueId(), wert: { titel, gruppe, zone, anzahl, einheit, von, bis, ab: heute(), verlauf: [] } })));
         b.zu(true); melden(wahl.length === 1 ? '1 Aufgabe übernommen.' : `${wahl.length} Aufgaben übernommen.`);
       } catch (e) { los.disabled = false; U.meldung(e.message, { art: 'fehler' }); }
     };

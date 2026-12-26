@@ -13,7 +13,7 @@
   };
 
   const symbolVon = (f) => f.quelle === 'termine' ? N.art('termine', f.art)[1] : f.quelle === 'impfungen' ? 'spritze' : f.quelle === 'profil' ? 'kuchen' : f.zone ? N.art('zonen', f.zone)[1] : f.art === 'vorsorge' ? 'schild' : 'buerste';
-  const wannText = (f, heute) => (f.tage >= 0 ? L.relativ(f.datum, heute) : f.quelle === 'termine' ? `war ${L.relativ(f.datum, heute).replace(/^seit /, 'am ')}` : L.ueberfaelligText(f.tage, f.datum)) + (f.zeit ? `, ${f.zeit} Uhr` : '');
+  const wannText = (f, heute) => (f.pause && f.tage > 0 ? `Pause bis ${L.datumText(f.datum)}` : f.tage >= 0 ? L.relativ(f.datum, heute) : f.quelle === 'termine' ? `war ${L.relativ(f.datum, heute).replace(/^seit /, 'am ')}` : L.ueberfaelligText(f.tage, f.datum)) + (f.zeit ? `, ${f.zeit} Uhr` : '');
   /** Eine faellige Sache als Zeile, ueberall gleich */
   N.faelligZeile = (f, heute, { abhaken = true } = {}) => U.zeile({
     klasse: f.tage < 0 ? 'spaet' : f.tage === 0 ? 'jetzt' : '', symbol: symbolVon(f), titel: f.titel, unter: wannText(f, heute),
@@ -38,7 +38,7 @@
     const neu = { ...alt, verlauf: [...(alt.verlauf || []), heute] };
     try { await S.setzen('pflege', id, neu); } catch (e) { return void U.meldung(e.message, { art: 'fehler' }); } finally { el.classList.remove('an'); el.disabled = false; }
     N.freude();
-    U.meldung(`${p.titel}: erledigt. Wieder ${L.relativ(L.pflegeNaechste(neu), heute)}.`, { aktion: { text: 'Rückgängig', fn: () => N.pflegeTagWeg(id, heute) } });
+    U.meldung(`${p.titel}: erledigt. Wieder ${L.relativ(L.pflegeNaechste(neu, heute), heute).replace(/^\d/, 'am $&')}.`, { aktion: { text: 'Rückgängig', fn: () => N.pflegeTagWeg(id, heute) } });
   };
   /** Einen Tag aus dem Verlauf nehmen, alles andere am Eintrag bleibt */
   N.pflegeTagWeg = async (id, tag) => { const { id: _, ...p } = S.hole('pflege', id) || {}; if (p.titel) await S.setzen('pflege', id, { ...p, verlauf: (p.verlauf || []).filter((x) => x !== tag) }); };

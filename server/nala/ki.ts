@@ -59,7 +59,7 @@ function zusammenstellen(alle: Eintrag[], heute: string) {
     medikamente: medis.map((m) => nur(m, "name", "dosis", "grund", "start", "ende", "alleTage", "zeiten", "pausiert", "notiz")),
     gegebeneDosen: Object.fromEntries(medis.map((m) => [m.name, von("tage").filter((t) => t.id >= vorTagen(14)).reduce((n, t) => n + Object.entries(t.gaben ?? {}).filter(([k, v]) => v && k.startsWith(m.id + "_")).length, 0) + " in den letzten 14 Tagen abgehakt"])),
     befunde: von("befunde").map((b) => nur(b, "art", "name", "seit", "vorbei", "notiz")),
-    pflege: von("pflege").map((p) => ({ ...nur(p, "titel", "gruppe", "mittel", "notiz"), alle: `${p.anzahl} ${p.einheit}`, geplantAb: p.ab, zuletzt: (p.verlauf ?? []).slice(-5) })),
+    pflege: von("pflege").map((p) => ({ ...nur(p, "titel", "gruppe", "mittel", "notiz"), alle: `${p.anzahl} ${p.einheit}`, ...(p.von && p.bis ? { nurInMonaten: `${p.von} bis ${p.bis}, sonst gewollte Pause` } : {}), geplantAb: p.ab, zuletzt: (p.verlauf ?? []).slice(-5) })),
     tagebuch: nach(von("tagebuch").filter((t) => t.datum >= jahr)).slice(-120).map((t) => nur(t, "datum", "art", "titel", "staerke", "text", "minuten")),
     termine: nach(von("termine").filter((t) => t.datum >= jahr)).slice(-40).map((t) => nur(t, "datum", "art", "titel", "erledigt", "ergebnis", "notiz")),
   };

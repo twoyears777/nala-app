@@ -59,3 +59,6 @@ Ein Push auf `main` ist eine Veröffentlichung: GitHub Pages liefert die neuen D
 ## Nala-Check (KI)
 `js/ansichten/check.js` startet mit `{tu:'bewerten', fotos:[höchstens 4 Datei-Kennungen], frage?}` -> `{id}` eine Auswertung. `server/nala/ki.ts` schickt Fotos und Gesundheitsdaten (ohne Chipnummer, Halter, Kontakte, Ausgaben, Orte, Dokumente) an Claude und schreibt das Ergebnis als Eintrag in die Sammlung `bewertungen` (`status`: laeuft, fertig, fehler). Es kommt über den normalen Abgleich an, auch wenn die App zwischendurch zu war. Fehler: 503 ki_aus, 429 ki_grenze (höchstens 5 am Tag, 40 im Monat, gezählt in `nala_ki`).
 Der Schlüssel liegt nur als Supabase-Geheimnis `NALA_ANTHROPIC_API_KEY`. Fehlt er, meldet `lesen` `ki: false` und die App zeigt die Funktion nicht.
+
+## Pflege nur in bestimmten Monaten
+Eine Pflege-Aufgabe kann `von` und `bis` haben (Monat '01' bis '12', auch über den Jahreswechsel). Außerhalb ist Pause: `L.pflegeNaechste(p, heute)` legt alles, was in die Pause fällt oder vor ihr liegen blieb, auf den Ersten des nächsten Startmonats. Ohne die Felder gilt die Aufgabe ganzjährig.
