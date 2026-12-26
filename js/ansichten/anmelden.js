@@ -106,9 +106,20 @@
     location.hash = 'nala'; art = 'anmelden'; N.neuZeichnen();
   };
 
-  // ---------- iPhone: zum Startbildschirm ----------
+  // ---------- Zum Startbildschirm: iPhone und Android ----------
   const iPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const installiert = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  N.installHinweis = () => (iPhone() && !installiert() && !N.merker.lesen('installWeg') ? h`<aside class="install"><div><b>Nala auf den Startbildschirm</b><p>Tippe in Safari auf ${N.symbol('teilen')} „Teilen“ und dann auf „Zum Home-Bildschirm“. Danach öffnet sich Nala wie jede andere App. Dort meldest du dich einmal neu an.</p></div><button type="button" class="rund" data-tu="installWeg" aria-label="Hinweis ausblenden">${N.symbol('zu')}</button></aside>` : '');
+  const android = () => /Android/.test(navigator.userAgent);
+  let angebot = null; // Android-Browser bieten die Installation selbst an, wir loesen sie nur aus
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); angebot = e; N.neuZeichnen?.(); });
+  addEventListener('appinstalled', () => { angebot = null; N.merker.schreiben('installWeg', true); N.neuZeichnen?.(); });
+  N.installHinweis = () => {
+    if (!(iPhone() || android()) || installiert() || N.merker.lesen('installWeg')) return '';
+    const text = iPhone() ? h`Tippe in Safari auf ${N.symbol('teilen')} „Teilen“ und dann auf „Zum Home-Bildschirm“. Danach öffnet sich Nala wie jede andere App. Dort meldest du dich einmal neu an.`
+      : angebot ? 'Danach öffnet sich Nala wie jede andere App, auch ohne Internet.'
+      : 'Öffne das Menü deines Browsers und tippe auf „App installieren“ oder „Zum Startbildschirm hinzufügen“. Danach öffnet sich Nala wie jede andere App.';
+    return h`<aside class="install"><div><b>Nala auf den Startbildschirm</b><p>${text}</p>${!iPhone() && angebot ? h`<button type="button" class="knopf haupt" data-tu="installieren">Installieren</button>` : ''}</div><button type="button" class="rund" data-tu="installWeg" aria-label="Hinweis ausblenden">${N.symbol('zu')}</button></aside>`;
+  };
+  N.tu.installieren = async () => { const a = angebot; angebot = null; if (a) { a.prompt(); await a.userChoice; } N.neuZeichnen(); };
   N.tu.installWeg = () => { N.merker.schreiben('installWeg', true); N.neuZeichnen(); $('#ansicht').focus({ preventScroll: true }); };
 })();

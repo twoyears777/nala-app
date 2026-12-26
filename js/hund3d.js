@@ -361,7 +361,11 @@ void main(){
     let lebt = true, pausiert = false, imBild = true, verloren = false, raf = 0, bereit = false, neu = true;
     let breitePx = 0, hoehePx = 0, letzte = 0, zeit = 0, letzteMalzeit = 0;
     // Güte: Anteil der Haare und Auflösung
-    let guete = 1, dprMax = 2; const messung = []; let messAb = 0, lahm = 0;
+    // Stufen: [Anteil der Haare, höchste Auflösung]. Die gefundene Stufe merkt sich das Gerät, damit der nächste Start gleich flüssig ist.
+    const STUFEN = [[1, 2], [1, 1.5], [.75, 1.5], [.55, 1.5], [.42, 1.25], [.3, 1.25], [.2, 1]];
+    let stufe = /Android/.test(navigator.userAgent) && (navigator.deviceMemory || 8) <= 4 ? 3 : 0;
+    try { const g = Number(localStorage.getItem('nala.hundstufe')); if (STUFEN[g] && g > stufe) stufe = g; } catch (e) { /* dann wird neu gemessen */ }
+    let [guete, dprMax] = STUFEN[stufe]; const messung = []; let messAb = 0, lahm = 0;
     // Kamera
     let gier = START.gier, nick = START.nick, zielGier = gier, zielNick = nick, schwung = 0;
     let nah = 1, blickpunkt = [0, .98, -.02], zielFokus = null;
@@ -485,7 +489,9 @@ void main(){
       messung.sort((a, b) => a - b); const mitte = lahm ? 250 : messung[20]; messung.length = 0; lahm = 0;
       // Erst über 36 ms eingreifen: der Stromsparmodus drosselt das iPhone von sich aus auf etwa 33 ms
       if (mitte > 36) {
-        if (dprMax > 1.5) dprMax = 1.5; else if (guete > .45) guete = Math.max(.45, guete * .75); else if (dprMax > 1) dprMax = 1; else return;
+        if (stufe >= STUFEN.length - 1) return;
+        stufe = Math.min(STUFEN.length - 1, stufe + (mitte > 90 ? 2 : 1)); [guete, dprMax] = STUFEN[stufe]; // sehr langsam: gleich zwei Stufen
+        try { localStorage.setItem('nala.hundstufe', String(stufe)); } catch (e) { /* gilt dann nur bis zum Schliessen */ }
         messAb = zeit + .6; groesse();
       }
     }
@@ -616,7 +622,7 @@ void main(){
       },
       // nur für Tests und feste Ansichten
       _ansicht(g, n, k, p) { zielFokus = { gier: g, nick: n, nah: k || 1, p: p || [0, .98, -.02] }; gier = g; nick = n; nah = zielFokus.nah; blickpunkt = zielFokus.p.slice(); neu = true; anstossen(); },
-      _stand() { return { haare: Math.floor(d.m.haare * guete), dprMax, laeuft: !!raf, gier, nick, freude, zeit }; }
+      _stand() { return { haare: Math.floor(d.m.haare * guete), stufe, dprMax, laeuft: !!raf, gier, nick, freude, zeit }; }
     };
     groesse();
     return steuer;

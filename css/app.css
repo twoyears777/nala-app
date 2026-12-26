@@ -9,6 +9,8 @@
 --fell:light-dark(#a8652f,#dda06a);--gut:light-dark(#176f6d,#6ec7c2);
 --titel:'Gabarito','Avenir Next','Segoe UI',system-ui,sans-serif;--text:'Figtree','Avenir Next','Segoe UI',system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* Aeltere Browser (vor Fruehjahr 2024) kennen light-dark() nicht: gleiche Farben auf dem alten Weg */
+@supports not (color:light-dark(#fff,#000)){:root{--bg:#fff;--flaeche:#f6f0ea;--linie:#e6dcd2;--ink:#2a201c;--leise:#6d5d54;--buehne2:#0f5553;--akzent:#c72c57;--aufakzent:#fff;--zart:#fde8ee;--fell:#a8652f;--gut:#176f6d}:root[data-theme=dark]{--bg:#161211;--flaeche:#241d1a;--linie:#3a302b;--ink:#f6eee7;--leise:#bba99d;--buehne2:#0b3a3a;--akzent:#ff86a3;--aufakzent:#3a0716;--zart:#45202b;--fell:#dda06a;--gut:#6ec7c2}@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#161211;--flaeche:#241d1a;--linie:#3a302b;--ink:#f6eee7;--leise:#bba99d;--buehne2:#0b3a3a;--akzent:#ff86a3;--aufakzent:#3a0716;--zart:#45202b;--fell:#dda06a;--gut:#6ec7c2}}}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;scroll-padding:80px 0 100px}

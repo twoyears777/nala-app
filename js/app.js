@@ -23,10 +23,9 @@
     const geschafft = gaben.length || d.pflege.some((p) => p.verlauf?.includes(heute)) || d.termine.some((t) => t.erledigtAm === heute);
     return n === 0 ? (geschafft ? 'Alles erledigt für heute' : 'Heute steht nichts an') : n === 1 ? '1 Sache steht an' : `${n} Sachen stehen an`;
   };
-  let neueFassung = null;
   const banner = () => {
     const z = S.zustand(), ab = S.abgelehnt().length;
-    return h`${neueFassung ? h`<p class="banner"><span>Neue Version da.</span><button type="button" class="textknopf" data-tu="neuLaden">Neu laden</button></p>` : ''}
+    return h`
       ${ab && !(ort.tab === 'mehr' && ort.teil === 'sicherung') ? h`<p class="banner fehler"><span>${ab === 1 ? 'Eine Änderung konnte' : `${ab} Änderungen konnten`} nicht gesichert werden.</span><a class="textknopf" href="#mehr-sicherung">Ansehen</a></p>` : ''}
       ${S.fluechtig ? h`<p class="banner fehler">Dieser Browser kann keine Kopie auf dem Gerät aufheben. Lass die App offen, bis „Gesichert“ dasteht.</p>` : ''}
       ${!S.bereit() && z.art !== 'gesichert' ? h`<p class="banner">${z.art === 'offline' && !navigator.onLine ? 'Kein Internet. Auf diesem Gerät liegt noch keine Kopie, deshalb geht es weiter, sobald du wieder online bist.' : 'Der Server antwortet gerade nicht. Sobald er wieder da ist, geht es von selbst weiter.'}</p>${N.notNummern()}`
@@ -118,28 +117,34 @@
   };
 
   // ---------- Offline-Dateien und neue Versionen (sw.js) ----------
+  // Neue Versionen kommen still: geladen im Hintergrund, übernommen beim Start oder sobald die App in den Hintergrund geht.
+  // Nie, solange etwas offen ist (Formular, Blatt, Rückgängig-Meldung, getipptes Kennwort, Dateiauswahl).
+  let beruehrt = false, dateiwahl = false;
+  const frei = () => !dateiwahl && !U.offenesFormular && !$('dialog[open]') && !$('.meldung:not([hidden])')
+    && ![...document.querySelectorAll('input[type=password],input[type=text],input[type=search],textarea')].some((x) => !x.readOnly && x.value);
   const dienstStarten = async () => {
     if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+    addEventListener('pointerdown', () => { beruehrt = true; }, true);
+    addEventListener('keydown', () => { beruehrt = true; }, true);
+    addEventListener('click', (e) => { if (e.target.closest?.('input[type=file]')) dateiwahl = true; }, true); // die Auswahl legt die App in den Hintergrund
     try {
       const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
       if (!reg) return;
-      const bereit = (w) => { if (w && navigator.serviceWorker.controller) { neueFassung = w; N.neuZeichnen(); } };
-      bereit(reg.waiting);
-      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') bereit(reg.waiting || w); }); });
+      let veraltet = false, laedt = false;
+      const jetzt = () => (document.hidden || !beruehrt) && frei();
+      const versuchen = () => {
+        if (laedt || !navigator.serviceWorker.controller || !jetzt()) return;
+        if (veraltet) { laedt = true; location.reload(); } else reg.waiting?.postMessage('uebernehmen'); // danach kommt controllerchange
+      };
+      navigator.serviceWorker.addEventListener('controllerchange', () => { veraltet = true; versuchen(); });
+      reg.addEventListener('updatefound', () => { const w = reg.installing; w?.addEventListener('statechange', () => { if (w.state === 'installed') versuchen(); }); });
       let zuletzt = Date.now();
-      document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - zuletzt > 36e5) { zuletzt = Date.now(); reg.update().catch(() => {}); } });
-      let laedt = false;
-      navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (laedt) return;
-        if (!gedrueckt) { neueFassung = neueFassung || true; return N.neuZeichnen(); } // ein anderer Tab hat aktualisiert: hier nicht ungefragt neu laden
-        laedt = true; location.reload();
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return versuchen();
+        if (Date.now() - zuletzt > 6e5) { zuletzt = Date.now(); reg.update().catch(() => {}); }
       });
+      versuchen();
     } catch (e) { console.warn('Offline-Dateien', e); }
-  };
-  let gedrueckt = false;
-  N.tu.neuLaden = () => {
-    U.entwurfMerken(); gedrueckt = true;
-    if (neueFassung?.state === 'installed') { neueFassung.postMessage('uebernehmen'); setTimeout(() => location.reload(), 4000); } else location.reload();
   };
 
   // ---------- Start ----------

@@ -33,16 +33,19 @@ test('startet offline; Server-Antworten nie im Zwischenspeicher; neue Fassung oh
   const css = lies('css/app.css') + '\n/* neu */', summe = 'sha256-' + createHash('sha256').update(css).digest('base64');
   const alt = /"css\/app\.css": "([^"]+)"/.exec(lies('sw.js'))[1];
   ersatz.aus = false; s.N.stoerung = null; ersatz['/css/app.css'] = css; ersatz['/sw.js'] = lies('sw.js').replace(alt, summe);
+  await s.mouse.click(5, 5);
   await s.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
-  await s.waitForSelector('[data-tu=neuLaden]', { state: 'attached' });
-  await form(s, 'tagebuch'); await s.fill('#f-tagebuch-text', 'mitten im Satz'); await s.waitForTimeout(500);
-  assert.equal(await s.inputValue('#f-tagebuch-text'), 'mitten im Satz', 'laedt nicht von selbst neu');
-  await Promise.all([s.waitForNavigation(), s.evaluate(() => { Nala.tu.neuLaden(); })]);
-  await s.waitForSelector('.formular'); assert.equal(await s.inputValue('#f-tagebuch-text'), 'mitten im Satz');
-  assert.equal(await s.locator('[data-tu=neuLaden]').count(), 0);
+  const verdeckt = (x) => s.evaluate((v) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')); }, x);
+  await s.waitForFunction(async () => !!(await navigator.serviceWorker.getRegistration()).waiting); await s.evaluate(() => { window.alteSeite = true; });
+  await form(s, 'tagebuch'); await s.fill('#f-tagebuch-text', 'mitten im Satz'); await verdeckt(true); await s.waitForTimeout(500);
+  assert.equal(await s.inputValue('#f-tagebuch-text'), 'mitten im Satz', 'laedt mit offenem Formular nicht neu');
+  await verdeckt(false); await speichern(s); await s.waitForTimeout(400); assert.equal(await s.evaluate(() => window.alteSeite), true, 'laedt nicht neu, waehrend man zusieht');
+  await s.waitForFunction(() => { const m = document.querySelector('.meldung'); return !m || m.hidden; }, null, { timeout: 15000 });
+  await Promise.all([s.waitForNavigation(), verdeckt(true)]); await s.waitForFunction(() => Nala.speicher.bereit());
+  assert.equal((await H.daten(s, 'tagebuch'))[0].text, 'mitten im Satz');
   const neu = await s.evaluate(async () => { const c = await caches.open('nala-dateien'), k = (await c.keys()).filter((r) => r.url.includes('app.css')); return [k.length, (await (await c.match(k[0])).text()).endsWith('/* neu */')]; });
   assert.deepEqual(neu, [1, true]);
-  await speichern(s); assert.deepEqual(s.fehler, []);
+  assert.deepEqual(s.fehler, []);
 });
 
 test('halb veroeffentlichte Fassung wird nicht uebernommen', async () => {
@@ -60,4 +63,21 @@ test('Hinweis fuer den iPhone-Startbildschirm, einmal wegklickbar', async () => 
   assert.match(await s.textContent('.install'), /Zum Home-Bildschirm/); await s.click('[data-tu=installWeg]'); await s.reload(); await s.waitForFunction(() => Nala.speicher.bereit());
   assert.equal(await s.locator('.install').count(), 0);
   const a = await H.geraet(br, web); assert.equal(await a.locator('.install').count(), 0);
+});
+
+test('Android: Hinweis im Browser, Knopf sobald der Browser die Installation anbietet', async () => {
+  const web = await H.webserver(), s = await H.geraet(br, web, H.neu(), { userAgent: 'Mozilla/5.0 (Linux; Android 11; SM-A505F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36' });
+  assert.match(await s.textContent('.install'), /App installieren/); assert.equal(await s.locator('[data-tu=installieren]').count(), 0);
+  await s.evaluate(() => { const e = new Event('beforeinstallprompt', { cancelable: true }); e.prompt = () => { window.gefragt = true; }; e.userChoice = Promise.resolve({ outcome: 'accepted' }); dispatchEvent(e); });
+  await s.click('[data-tu=installieren]'); assert.equal(await s.evaluate(() => window.gefragt), true); assert.deepEqual(s.fehler, []);
+});
+
+test('neue Fassung wird beim Start von selbst uebernommen, genau einmal', async () => {
+  const ersatz = {}, web = await H.webserver(ersatz), s = await H.geraet(br, web, H.neu(), { dienst: 'allow' });
+  await s.evaluate(() => navigator.serviceWorker.ready.then(() => 1)); await s.reload(); await s.waitForFunction(() => navigator.serviceWorker.controller && Nala.speicher.bereit());
+  const css = lies('css/app.css') + '\n/* neu */', alt = /"css\/app\.css": "([^"]+)"/.exec(lies('sw.js'))[1];
+  ersatz['/css/app.css'] = css; ersatz['/sw.js'] = lies('sw.js').replace(alt, 'sha256-' + createHash('sha256').update(css).digest('base64'));
+  let geladen = 0; s.on('load', () => { geladen++; });
+  await s.reload(); await s.waitForTimeout(3000); assert.equal(geladen, 2);
+  assert.deepEqual(await s.evaluate(async () => { const c = await caches.open('nala-dateien'), k = (await c.keys()).filter((r) => r.url.includes('app.css')); return [k.length, (await (await c.match(k[0])).text()).endsWith('/* neu */'), !!(await navigator.serviceWorker.getRegistration()).waiting]; }), [1, true, false]); assert.deepEqual(s.fehler, []);
 });

@@ -52,3 +52,6 @@ Eine einzige Adresse: `POST https://ooyidrnrxhbxlfohvxrm.supabase.co/functions/v
 | datei-weg | id | ok |
 Fehler: `{fehler}` mit 400 ungueltig / typ / kennwort_laenge / nicht_eingerichtet, 401 abgemeldet, 403 falsch, 413 zu_gross, 429 zu_oft (15 Min. Sperre), 507 voll, 500 server.
 `mischen: true` ergänzt bei `tage` nur die Felder in `gaben`. Es gibt genau einen Zugang, deshalb keinen Benutzernamen. Vergessenes Kennwort: neuer Einrichtungscode (setzt der Betreiber).
+
+## Updates
+Ein Push auf `main` ist eine Veröffentlichung: GitHub Pages liefert die neuen Dateien nach etwa ein bis zehn Minuten aus, die App lädt sie im Hintergrund und übernimmt sie still beim nächsten Start oder sobald sie in den Hintergrund geht (`dienstStarten` in js/app.js), nie bei offener Eingabe. Vorher immer `node werkzeug/fassung.js` und alle Tests. Weil Geräte eine Zeit lang noch die alte Fassung haben, müssen Server und Datenformat immer auch mit der vorherigen Fassung funktionieren.
