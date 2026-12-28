@@ -105,7 +105,17 @@ test('M1 Ungesendetes ueber frischem Stand', () => {
   assert.equal(L.anwenden(null, { basis, wert: basis }), null, 'woanders geloescht'); assert.deepEqual(L.anwenden(null, { wert: basis }), basis); assert.equal(L.anwenden(basis, { wert: null }), null);
   assert.deepEqual(L.anwenden({ gaben: { a: 1 } }, { mischen: true, wert: { gaben: { b: 2 } } }), { gaben: { a: 1, b: 2 } });
 });
+test('Langer Text auf zwei Geraeten geaendert: beide Fassungen bleiben', () => {
+  const t = (v, stand, n) => L.anwenden({ titel: 'a', ...(stand && { notiz: stand }) }, { basis: { titel: 'a', ...(v && { notiz: v }) }, wert: { titel: 'a', ...(n && { notiz: n }) } }).notiz;
+  assert.equal(t('', 'von A', 'von B'), 'von A\n\nvon B'); assert.equal(t('alt', 'alt', 'neu'), 'neu'); assert.equal(t('alt', 'alt', ''), undefined, 'gewollt geleert');
+  assert.equal(t('alt', 'alt und A', 'alt und B'), 'alt und B und A'); assert.equal(t('alt', 'A vor alt', 'ganz $& anders'), 'A vor ganz $& anders'); assert.equal(t('alt', 'von A', 'alt und B'), 'von A und B');
+  assert.equal(t('', 'von A\n\nvon B', 'von B'), 'von A\n\nvon B', 'schon angekommen'); assert.equal(t('', 'gleich', 'gleich'), 'gleich');
+});
 test('S1 Einspielen mischt', () => {
+  // Was seit der Sicherung an Fotos und Dateien dazukam, bleibt am Eintrag
+  assert.deepEqual(L.einspielWert('dokumente', { titel: 'Neu', datum: h, dateiId: 'd', typ: 'application/pdf' }, { titel: 'Alt', datum: h }).wert, { titel: 'Alt', datum: h, dateiId: 'd', typ: 'application/pdf' });
+  assert.deepEqual(L.einspielWert('tagebuch', { art: 'notiz', datum: h, text: 'neu', fotos: ['a', 'b'] }, { art: 'notiz', datum: h, text: 'alt', fotos: ['a'] }).wert, { art: 'notiz', datum: h, text: 'alt', fotos: ['a', 'b'] });
+  assert.equal(L.einspielWert('profil', { name: 'Nala', fotoId: 'neu' }, { name: 'Nala', fotoId: 'alt' }), null); assert.deepEqual(L.einspielWert('dokumente', null, { titel: 'x', dateiId: 'd' }).wert, { titel: 'x', dateiId: 'd' });
   assert.deepEqual(L.einspielWert('profil', { name: 'Nala', chip: '1' }, { name: 'Nala', rasse: 'x' }).wert, { name: 'Nala', chip: '1', rasse: 'x' }); assert.equal(L.einspielWert('profil', { name: 'Nala', chip: '1' }, { name: 'Nala' }), null);
   assert.deepEqual(L.einspielWert('tage', { gaben: { a: 1 } }, { gaben: { a: 9, b: 2 } }), { mischen: true, wert: { gaben: { b: 2 } } });
 });

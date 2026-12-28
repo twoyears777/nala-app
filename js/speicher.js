@@ -255,11 +255,12 @@
     laufend = (async () => {
       let spaeter = 0;
       try {
-        do { nochmal = false; if (!(await mitSperre(durchlauf))) spaeter = 3000; } while (nochmal && !spaeter && (M.schlange.size || wissen('dateiweg', []).length));
+        do { nochmal = false; if (!(await mitSperre(durchlauf))) spaeter = 3000; } while (nochmal && !spaeter && (M.schlange.size || wissen('dateiweg', []).length || !S.bereit()));
         if (!spaeter) { lage = null; fehlversuche = 0; }
       } catch (e) {
         if (!(e instanceof Speicherfehler)) console.warn('Abgleich', e);
         if (e.code !== 'abgemeldet') { lage = ['netz', 'zeit', 'voll', 'geraet'].includes(e.code) ? e.code : 'server'; spaeter = Math.min(300000, 4000 * 2 ** fehlversuche++); }
+        else if (S.angemeldet()) spaeter = 1; // der Lauf gehoerte noch zur alten Sitzung, die neue wartet
       }
       laufend = null;
       if (spaeter) wiederUhr = setTimeout(abgleichen, spaeter);
@@ -333,7 +334,7 @@
 
   // ---------- Mitteilungen (js/mitteilungen.js) ----------
   const push = (tu, werte) => ruf(tu, werte, { ziel: `${SERVER}-mitteilungen`, zeit: 30000 });
-  S.push = { schluessel: async () => (await push('push-schluessel')).schluessel, an: (abo, uhrzeit) => push('push-an', { abo, uhrzeit }), aus: (endpoint) => push('push-aus', { endpoint }) };
+  S.push = { schluessel: async () => (await push('push-schluessel')).schluessel, an: (abo, uhrzeit, probe) => push('push-an', { abo, uhrzeit, probe }), aus: (endpoint) => push('push-aus', { endpoint }) };
   /** Erkennt, ob seit dem letzten Mal neu angemeldet wurde */
   S.sitzungskuerzel = () => (sitzung() || '').slice(0, 6);
 

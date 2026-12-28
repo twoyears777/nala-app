@@ -226,17 +226,17 @@
   L.IMPFTEILE = IMPFTEILE.map((t) => t.id);
   const IMPFMARKE = /^(nobivac|eurican|versican|vanguard|virbagen|canigen)$/;
   const IMPFWORT = [
-    [/^(staupe|distemper|cdv)/, 'staupe'], [/^(hepatitis|hcc$|adenovir|cav)/, 'hepatitis'], [/^(parvo|cpv)/, 'parvo'], [/^(parainfluenza|cpiv)/, 'pi'], [/^bordet/, 'bb'],
-    [/^zwingerhusten/, 'husten'], [/^(lepto|stuttgarter)/, 'lepto'], [/^(tollwut|rabies)/, 'tollwut'], [/^(borreli|lyme)/, 'borreliose'], [/^leishman/, 'leishmaniose'], [/^herpes/, 'herpes'],
+    [/^(staupe|distemper|cdv)/, 'staupe'], [/^(hepatit|hcc$|adenovir|cav)/, 'hepatitis'], [/^(parvo|cpv)/, 'parvo'], [/^(parainfluenza|cpiv)/, 'pi'], [/^bordet/, 'bb'],
+    [/^zwingerhusten/, 'husten'], [/^(le[pb]to|stuttgarter)/, 'lepto'], [/^(toll?wut|rabies)/, 'tollwut'], [/^(borr?ell?i|lyme)/, 'borreliose'], [/^leishman/, 'leishmaniose'], [/^herpes/, 'herpes'],
   ];
   const IMPFNAME = { kc: ['pi', 'bb'], bbpi: ['pi', 'bb'], bb: ['bb'], respira: ['bb'], primodog: ['parvo'], rabisin: ['tollwut'], rabigen: ['tollwut'], merilym: ['borreliose'], letifend: ['leishmaniose'], neoleish: ['leishmaniose'], canileish: ['leishmaniose'] };
   /**
    * Impfstoffnamen, Kuerzel vom Aufkleber oder Krankheiten erkennen, z. B. "Nobivac SHPPi + L4".
-   * -> null oder {kuerzel, gegen: [Krankheit], teile: [{id, name, monate, mittel}]}; kuerzel = es war ein Impfstoff, nicht nur die Krankheit
+   * -> null oder {kuerzel, gegen: [Krankheit], teile: [{id, name, monate, mittel}], rest}; kuerzel = es war ein Impfstoff, nicht nur die Krankheit; rest = was niemand erkannt hat
    */
   L.impfstoff = (text) => {
     const lies = (t, marke) => {
-      const worte = String(t || '').toLowerCase().replace(/h\.\s?c\.\s?c\.?/g, 'hcc').split(/[^a-z0-9äöüß]+/).filter(Boolean), g = new Set();
+      const worte = String(t || '').toLowerCase().replace(/h\.\s?c\.\s?c\.?/g, 'hcc').replace(/\blt\.\s*(?=[a-zäöü])|\b(charge|lot)\b[^+,;]*/g, ' ').split(/[^a-z0-9äöüß]+/).filter(Boolean), g = new Set();
       let kurz = false;
       const einzeln = []; // einzelne Buchstaben gelten nur neben einem Markennamen oder einem anderen Kuerzel
       const dazu = (...x) => { kurz = true; x.forEach((y) => g.add(y)); };
@@ -245,11 +245,11 @@
         const wort = IMPFWORT.find(([r]) => r.test(w));
         if (wort) { g.add(wort[1]); continue; }
         if (Object.hasOwn(IMPFNAME, w)) { dazu(...IMPFNAME[w]); continue; }
-        // S oder D = Staupe, H oder A = Hepatitis, P = Parvovirose, Pi = Parainfluenza, L = Leptospirose, T oder R = Tollwut
-        const k = /^([sd](?=h?a?2?p))?(ha2?|h|a2?)?(p(?!i))?(pi2?)?(l\d?|lmulti)?([tr])?$/.exec(w);
+        // S oder D = Staupe, H oder A = Hepatitis, P = Parvovirose, Pi = Parainfluenza, L = Leptospirose (auch vor dem P: SHLP), T oder R = Tollwut
+        const k = /^([sd](?=h?a?2?l?p))?(ha2?|h|a2?)?(l(?=p))?(p(?!i))?(pi2?)?(l\d?|lmulti)?([tr])?$/.exec(w);
         if (!k) { if (w === 'b') einzeln.push(['borreliose']); continue; }
-        const x = [k[1] && 'staupe', k[2] && 'hepatitis', k[3] && 'parvo', k[4] && 'pi', k[5] && 'lepto', k[6] && 'tollwut'].filter(Boolean);
-        if ((k[1] && k[3]) || k[4] || /^l(\d[tr]?|multi|t)$/.test(w)) dazu(...x); else if (w.length === 1 || w === 'lr') einzeln.push(x);
+        const x = [k[1] && 'staupe', k[2] && 'hepatitis', k[4] && 'parvo', k[5] && 'pi', (k[3] || k[6]) && 'lepto', k[7] && 'tollwut'].filter(Boolean);
+        if ((k[1] && k[4]) || k[5] || /^l(\d[tr]?|multi)$/.test(w) || (w === 'lt' && worte.length === 1)) dazu(...x); else if ((w.length === 1 && w !== 'a') || w === 'lr' || w === 'lt') einzeln.push(x);
       }
       if (marke || kurz) einzeln.forEach((x) => dazu(...x));
       if (g.has('pi') || g.has('bb')) g.delete('husten');
@@ -262,16 +262,20 @@
       const drin = Object.keys(t.gegen).filter((k) => g.has(k)), namen = drin.map((k) => t.gegen[k]).filter(Boolean).join(', ');
       return drin.length && { id: t.id, monate: t.monate, name: t.vor ? (namen ? `${t.vor} (${namen})` : t.vor) : namen, mittel: stuecke.filter((x) => drin.some((k) => x.g.has(k))).map((x) => x.s).join(' + ') || String(text).trim() };
     }).filter(Boolean);
-    return { kuerzel: !!(marke || kurz), gegen: [...g], teile };
+    const rest = stuecke.filter((x) => !x.g.size && x.s.toLowerCase().split(/\s+/).some((w) => !IMPFMARKE.test(w))).map((x) => x.s).join(', ');
+    return { kuerzel: !!(marke || kurz), gegen: [...g], teile, rest };
   };
-  /** Es zaehlt nur der neueste Eintrag: gleicher Name, oder alles darin ist durch neuere Impfungen abgedeckt ("Nobivac L4" loest "Leptospirose" ab). */
+  /** Es zaehlt nur der neueste Eintrag: gleicher Name, oder alles darin ist durch spaetere Impfungen abgedeckt ("Nobivac L4" loest "Leptospirose" ab).
+   *  Am selben Tag Geimpftes deckt sich nicht gegenseitig ab: Nach einer Kombi-Impfung stehen die Teile mit eigenen Terminen da, keiner darf still verschwinden. */
   L.aktuelleImpfungen = (impfungen) => {
-    const namen = new Set(), gedeckt = new Set(), gilt = new Set();
+    const namen = new Map(), gedeckt = new Map(), gilt = new Set(); // gedeckt: wogegen -> Tag der neuesten Impfung
+    const decken = (x, tag) => { if (!gedeckt.has(x)) gedeckt.set(x, tag); };
     for (const i of [...impfungen].sort((a, b) => neuer(b, a))) {
-      const k = gleich(i.name), g = L.impfstoff(i.name)?.gegen || [];
-      if (!namen.has(k) && !(g.length && g.every((x) => gedeckt.has(x)))) gilt.add(i);
-      namen.add(k); g.forEach((x) => gedeckt.add(x));
-      if (gedeckt.has('pi') || gedeckt.has('bb')) gedeckt.add('husten');
+      const k = gleich(i.name), g = L.impfstoff(i.name)?.gegen || [], vor = namen.get(k) || [];
+      const ersetzt = vor.some((n) => n.datum > i.datum || (n.erstellt || 0) > (i.erstellt || 0) || (n.naechste || '') === (i.naechste || ''));
+      if (!ersetzt && !(g.length && g.every((x) => gedeckt.get(x) > i.datum))) gilt.add(i);
+      namen.set(k, [...vor, i]); g.forEach((x) => decken(x, i.datum));
+      if (g.includes('pi') || g.includes('bb')) decken('husten', i.datum);
     }
     return impfungen.filter((i) => gilt.has(i));
   };
@@ -400,6 +404,14 @@
 
   // ---------- Aenderungen zusammenfuehren ----------
   const gleichwertig = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  /** Langer Text, den zwei Geraete geaendert haben: nichts still ueberschreiben, beide Fassungen behalten. vorher = der gemeinsame Stand davor */
+  L.LANGTEXTE = ['text', 'notiz', 'ergebnis'];
+  L.textMischen = (vorher, stand, neu) => {
+    if (!neu || !stand || stand === (vorher || '') || neu.includes(stand)) return neu;
+    if (stand.includes(neu)) return stand;
+    if (vorher && stand.includes(vorher)) return stand.replace(vorher, () => neu);
+    return vorher && neu.includes(vorher) ? neu.replace(vorher, () => stand) : `${stand}\n\n${neu}`;
+  };
   /**
    * Wendet eine Aenderung {wert, basis, mischen} auf den aktuellen Stand an. basis = Stand, von dem die Aenderung ausging:
    * nur was sich dagegen geaendert hat, wird uebernommen. Listen (Verlauf, Fotos) werden je Element zusammengefuehrt.
@@ -419,6 +431,7 @@
         const weg = (v || []).filter((x) => !(n || []).includes(x)), l = [...new Set([...(stand[k] || []).filter((x) => !weg.includes(x)), ...(n || [])])];
         aus[k] = k === 'verlauf' ? l.sort() : l;
       } else if (n === undefined) delete aus[k];
+      else if (L.LANGTEXTE.includes(k)) aus[k] = L.textMischen(v, stand[k], n);
       else aus[k] = n;
     }
     return aus;
@@ -429,7 +442,10 @@
       const neu = Object.fromEntries(Object.entries(wert.gaben || {}).filter(([k]) => !(k in (vorhanden?.gaben || {}))));
       return Object.keys(neu).length ? { mischen: true, wert: { gaben: neu } } : null;
     }
-    const w = sammlung === 'profil' ? { ...vorhanden, ...wert } : sammlung === 'pflege' && vorhanden ? { ...wert, verlauf: [...new Set([...(vorhanden.verlauf || []), ...(wert.verlauf || [])])].sort() } : wert;
+    const w = sammlung === 'profil' ? { ...vorhanden, ...wert } : sammlung === 'pflege' && vorhanden ? { ...wert, verlauf: [...new Set([...(vorhanden.verlauf || []), ...(wert.verlauf || [])])].sort() } : { ...wert };
+    // Fotos und Dateien, die seitdem dazukamen, bleiben am Eintrag. Die aelteren gibt es auf dem Server nicht mehr.
+    const dateien = vorhanden ? { ...Object.fromEntries(['fotoId', 'dateiId', 'typ'].filter((k) => vorhanden[k]).map((k) => [k, vorhanden[k]])), ...(vorhanden.fotos && { fotos: [...new Set([...vorhanden.fotos, ...(wert.fotos || [])])].slice(0, L.MAX_FOTOS) }) } : {};
+    Object.assign(w, dateien);
     return vorhanden && Object.keys({ ...w, ...vorhanden }).every((k) => gleichwertig(w[k], vorhanden[k])) ? null : { wert: w };
   };
 
@@ -466,11 +482,18 @@
   L.MORGENS = '09:00';
   /** Wie viele Tage vorher sich etwas meldet, null = nie. So gewuenscht: nichts anderes dazunehmen.
    *  Impfung laut Impfpass 2 Wochen vorher, Tierarzt und Impftermin am Tag vorher, andere Termine, Zeckenschutz und Entwurmung am Tag selbst. */
+  /** Mittel gegen Parasiten. Zaehlt nach dem Namen: Der Schalter "Anzeigen, wie lange der Schutz wirkt" darf die Erinnerung nicht abstellen. Nachsehen und Einkaufen zaehlt nicht. */
+  const parasitenmittel = (p) => {
+    const t = p.titel || '';
+    return p.schutz === 'ja' || L.hatSchutz({ titel: t }) || /wurm|würm/i.test(t)
+      || (/zecke|floh|flöh|parasit|bravecto|frontline|seresto|nexgard|simparica|advanti|scalibor|milbemax|drontal/i.test(t) && !/such|schau|guck|kontroll|entfern|prüf|check|kauf|bestell/i.test(t)
+        && L.tageBis('2027-01-01', L.plusIntervall('2027-01-01', p.anzahl, p.einheit)) >= 14);
+  };
   const vorlauf = (f, pflege) => {
     if (f.quelle === 'impfungen') return 14;
     if (f.quelle === 'termine') return ['tierarzt', 'impfung'].includes(f.art) ? 1 : 0;
     const p = f.quelle === 'pflege' && pflege.find((x) => x.id === f.id);
-    return p && (L.hatSchutz(p) || /wurm|würm/i.test(p.titel || '')) ? 0 : null;
+    return p && parasitenmittel(p) ? 0 : null;
   };
   /** Hoechstens eine am Tag -> [] oder [{schluessel, titel, text, dauer}]; schluessel sorgt dafuer, dass jedes Geraet sie nur einmal bekommt, dauer in Sekunden */
   L.mitteilungen = (d, heute, jetzt, morgens = L.MORGENS) => {

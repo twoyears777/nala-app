@@ -145,6 +145,8 @@ end $$;
 create function public.nala_datei_buchen(p_id text, p_typ text, p_groesse bigint) returns boolean language plpgsql set search_path to '' as $$
 begin
   perform pg_advisory_xact_lock(7234603);
+  -- Abgebrochen und nie angekommen: Der Link zum Hochladen gilt nur 2 Stunden, danach den Platz wieder freigeben
+  delete from public.nala_dateien d where d.erstellt < now() - interval '1 day' and not exists (select 1 from storage.objects o where o.bucket_id = 'nala' and o.name = d.id);
   if (select count(*) >= 990 or coalesce(sum(coalesce((o.metadata->>'size')::bigint, d.groesse)), 0) + p_groesse > 500 * 1024 * 1024
       from public.nala_dateien d left join storage.objects o on o.bucket_id = 'nala' and o.name = d.id) then return false; end if;
   insert into public.nala_dateien (id, typ, groesse) values (p_id, p_typ, p_groesse);

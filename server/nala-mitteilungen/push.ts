@@ -11,10 +11,10 @@ const ausB64 = (s: string): Bytes => Uint8Array.from(atob(s.replace(/-/g, "+").r
 const utf8 = (s: string) => new TextEncoder().encode(s) as Bytes;
 const kette = (...t: Bytes[]): Bytes => { const o = new Uint8Array(t.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of t) { o.set(x, i); i += x.length; } return o; };
 
-/** Nur die bekannten Dienste der Browser. Sonst koennte man den Server beliebige Adressen aufrufen lassen. */
+/** Nur die bekannten Dienste der Browser (jmt17: Chrome in Vorabfassungen). Sonst koennte man den Server beliebige Adressen aufrufen lassen. */
 export const zielGueltig = (s: string) => {
   let u: URL; try { u = new URL(s); } catch { return false; }
-  return u.protocol === "https:" && !u.port && !u.username && !u.password && /^(fcm\.googleapis\.com|([\w-]+\.)*push\.apple\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*notify\.windows\.com)$/.test(u.hostname);
+  return u.protocol === "https:" && !u.port && !u.username && !u.password && /^(fcm\.googleapis\.com|jmt17\.google\.com|([\w-]+\.)*push\.apple\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*notify\.windows\.com)$/.test(u.hostname);
 };
 
 export const neuesPaar = async (): Promise<Paar> => {

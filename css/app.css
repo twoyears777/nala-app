@@ -139,7 +139,7 @@ details{margin-top:12px}summary{min-height:44px;display:flex;align-items:center;
 
 /* Leiste */
 #tabs{position:fixed;z-index:5;inset:auto 0 0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--bg);border-top:1px solid var(--linie);padding:4px 4px max(4px,env(safe-area-inset-bottom))}
-#tabs a{display:grid;justify-items:center;align-content:center;gap:2px;min-height:56px;font-size:13px;font-weight:600;text-decoration:none;color:var(--leise);border-radius:14px}#tabs [aria-current]{color:var(--akzent)}
+#tabs a{display:grid;justify-items:center;align-content:center;gap:2px;min-height:56px;font-size:min(13px,3.62vw);font-weight:600;text-decoration:none;color:var(--leise);border-radius:14px}#tabs [aria-current]{color:var(--akzent)}
 
 /* Blaetter */
 .blatt{border:0;padding:0;margin:auto auto 0;width:100%;max-width:620px;max-height:min(92dvh,calc(100dvh - env(safe-area-inset-top) - 8px));background:var(--bg);color:var(--ink);border-radius:24px 24px 0 0;overflow:hidden}
@@ -155,6 +155,7 @@ details{margin-top:12px}summary{min-height:44px;display:flex;align-items:center;
 input:not([type=radio],[type=checkbox],[type=file]),select,textarea{width:100%;min-height:48px;padding:10px 12px;font-size:16px;border:1.5px solid var(--linie);border-radius:14px;background:var(--flaeche);appearance:none}
 textarea{resize:vertical;display:block}select{background-image:linear-gradient(45deg,#0000 50%,var(--leise) 50%),linear-gradient(-45deg,#0000 50%,var(--leise) 50%);background-size:6px 6px;background-position:right 18px center,right 12px center;background-repeat:no-repeat;padding-right:32px}
 input::placeholder,textarea::placeholder{color:var(--leise);opacity:.75}input[type=date],input[type=time]{-webkit-min-logical-width:0}input::-webkit-date-and-time-value{text-align:start}
+.info p b{color:var(--akzent)!important}.info p:first-child{margin:0 0 12px}
 .info{background:var(--flaeche);border-radius:16px;padding:12px 14px}.info b{display:flex;align-items:center;gap:6px;color:var(--gut)}.info .sym{width:20px;height:20px}.info ul{margin:6px 0}.info li{padding:4px 0;font-weight:600}.info li small{display:block;font-weight:400}.info p{font-size:15px}
 [aria-invalid]{border-color:var(--akzent)!important}.feldfehler{color:var(--akzent);font-weight:600;font-size:14px;margin-top:6px}
 .eingabe{display:block;position:relative}.eingabe b{position:absolute;right:14px;top:12px;color:var(--leise);font-weight:500;pointer-events:none}
@@ -175,9 +176,10 @@ input::placeholder,textarea::placeholder{color:var(--leise);opacity:.75}input[ty
 #ansicht{width:100%;padding:32px 32px 60px}.reiter{margin-inline:0;padding-inline:0}
 .blatt{margin:auto;border-radius:24px}.blatt.halbhoch{margin:auto 32px auto auto;max-width:460px;max-height:80dvh}.meldung{bottom:32px}}
 @media(max-width:420px){.daten div{grid-template-columns:1fr;gap:0}.schnell button{font-size:13px}.schnell{grid-template-columns:repeat(3,minmax(0,1fr))}.schnell button{grid-template-columns:auto 1fr;justify-items:start;align-items:center;min-height:52px;gap:8px;font-size:14px}.schnell .sym{width:44px;height:44px;padding:11px}}
-@media(max-height:560px) and (max-width:899px){#buehne{min-height:300px;height:88svh}}
+@media(max-height:560px) and (max-width:899px){#buehne{min-height:260px;height:calc(100svh - 66px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after,::backdrop{animation:none!important;transition:none!important}}
 @media(max-width:380px){.schnell button{gap:6px;font-size:13px}.schnell .sym{width:40px;height:40px;padding:10px}}
+@media(max-width:345px){.schnell{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* Nala-Check */
 .checkkopf{display:flex;align-items:center;gap:12px;margin:12px 0;padding:14px 16px;border-radius:16px;background:var(--flaeche);font:700 20px/1.25 var(--titel)}.checkkopf .sym{flex:none;width:26px;height:26px}
 .checkkopf.gut{color:var(--gut)}.checkkopf.bald{background:var(--zart);color:var(--akzent)}.checkkopf.rot{background:var(--akzent);color:var(--aufakzent)}
@@ -189,4 +191,4 @@ input::placeholder,textarea::placeholder{color:var(--leise);opacity:.75}input[ty
 /* Wirkdauer beim Zeckenschutz */
 .schutz{display:block}.schutz.gut{color:var(--gut)}.schutz.rot{color:var(--akzent)}
 /* Sehr lange Woerter ohne Leerzeichen */
-dd,.steckkopf div,.leer p,.vorschlaege button,.blatt p,.kopfzeile h2,.seitenkopf h1{overflow-wrap:anywhere;min-width:0}
+dd,.steckkopf div,.leer p,.vorschlaege button,.blatt p,.kopfzeile h2,.seitenkopf h1,.notkontakt b,.notkontakt small,.checkliste b,#hundname{overflow-wrap:anywhere;min-width:0}

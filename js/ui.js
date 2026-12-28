@@ -25,7 +25,7 @@
     meldeEnde = ende || null;
     meldeEl.hidden = false;
     if (art === 'fehler') N.ton('hinweis');
-    meldungUhr = setTimeout(U.meldungZu, aktion || art === 'fehler' ? 8000 : 3500);
+    meldungUhr = setTimeout(U.meldungZu, aktion || art === 'fehler' ? 8000 : Math.max(3500, String(text).length * 70));
   };
 
   // ---------- Zurueck-Taste ----------
@@ -163,7 +163,7 @@
   U.offenesFormular = null; // {typ, id, werte} fuer den Entwurf
   const entwurfMerken = () => {
     const o = U.offenesFormular;
-    N.merker.schreiben('entwurf', o && o.beruehrt ? { typ: o.typ, id: o.id, werte: o.werte, urspr: o.urspr, am: Date.now() } : null);
+    N.merker.schreiben('entwurf', o && o.beruehrt ? { typ: o.typ, id: o.id, neu: o.neu, werte: o.werte, urspr: o.urspr, am: Date.now() } : null);
   };
   U.entwurfMerken = entwurfMerken;
   const gleich = (a, b) => { const n = (x) => (x === undefined || x === null || x === false || (Array.isArray(x) && !x.length) ? '' : typeof x === 'object' ? JSON.stringify(x) : String(x)); return n(a) === n(b); };
@@ -180,7 +180,7 @@
     const neueDateien = new Set(o.neueDateien);
     if (o.beruehrt && o.urspr) for (const f of o.felder) if (f.t === 'datei' || f.t === 'fotos') [w[f.n]].flat().forEach((d) => { if (d && ![o.urspr[f.n]].flat().includes(d)) neueDateien.add(d); });
     let laeuft = false, gespeichert = false;
-    const zustand = { typ: o.typ, id: o.id || null, werte: w, beruehrt: !!o.beruehrt, urspr: o.urspr || { ...o.werte } };
+    const zustand = { typ: o.typ, id: o.id || null, neu: o.neu, werte: w, beruehrt: !!o.beruehrt, urspr: o.urspr || { ...o.werte } };
     const laenge = (n) => { const x = L.SCHEMA[o.sammlung]?.[n]; return x?.t === 'text' ? x.max : null; };
     let laedt = null; // laufendes Hochladen
     const knopfText = (t) => { const k = $('[type=submit]', b.el); k.disabled = !!t; k.textContent = t || o.knopf || 'Speichern'; };

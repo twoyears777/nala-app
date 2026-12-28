@@ -55,13 +55,14 @@
   /** Einheitlicher Weg fuer neu und aendern */
   const oeffne = (typ, sammlung, was, id, vorgabe, bau) => {
     if (!S.bereit()) { U.meldung('Einen Moment, deine Daten werden noch geladen.'); return null; }
-    const { __entwurf, __urspr, ...vor } = vorgabe || {};
+    const { __entwurf, __urspr, __neu, ...vor } = vorgabe || {};
+    if (__neu && S.hole(sammlung, __neu)) return null; // Entwurf ist schon gespeichert, nicht doppelt anlegen
     const alt = id ? S.hole(sammlung, id) : null;
     if (id && !alt) { U.meldung(__entwurf ? 'Dein Entwurf gehörte zu einem Eintrag, den es nicht mehr gibt.' : 'Diesen Eintrag gibt es nicht mehr.'); return null; }
-    const neueId = id || N.neueId();
+    const neueId = id || __neu || N.neueId();
     const d = bau(alt), grund = { ...d.standard, ...(alt || {}), ...(d.ausAlt?.(alt) || {}) };
     return U.formular({
-      typ, id, sammlung, titel: alt ? `${was} bearbeiten` : d.neuTitel || `${was} eintragen`, felder: d.felder, hinweis: d.hinweis, fokus: d.fokus, knopf: d.knopf,
+      typ, id, neu: neueId, sammlung, titel: alt ? `${was} bearbeiten` : d.neuTitel || `${was} eintragen`, felder: d.felder, hinweis: d.hinweis, fokus: d.fokus, knopf: d.knopf,
       werte: { ...grund, ...vor }, urspr: __urspr || grund, beruehrt: !!__entwurf,
       speichern: async (w, geaendert, alsNeu) => {
         // Beim Speichern frisch lesen und nur die geaenderten Felder einmischen: ein anderes Geraet kann inzwischen gespeichert haben
@@ -69,6 +70,7 @@
         if (alt && !frisch && !alsNeu) throw weg(`Dieser Eintrag (${was})`);
         const { id: _, ...rest } = frisch || alt || {}, roh = alt ? { ...rest, ...geaendert } : w;
         if (alt && geaendert.fotos) roh.fotos = L.anwenden({ fotos: rest.fotos }, { basis: { fotos: (__urspr || grund).fotos }, wert: { fotos: geaendert.fotos } }).fotos; // Foto vom anderen Geraet behalten
+        if (alt) for (const k of L.LANGTEXTE) if (geaendert[k]) roh[k] = L.textMischen((__urspr || grund)[k], rest[k], geaendert[k]); // Text vom anderen Geraet auch
         const wert = d.umwandeln ? d.umwandeln(roh, frisch || alt, geaendert) : roh;
         await S.schreiben([{ s: sammlung, id: neueId, wert }, ...(d.dazu?.(neueId, wert, geaendert) || [])]);
         if (d.danach) d.danach(neueId, wert); else melden(`${was} gespeichert.`);
@@ -96,8 +98,9 @@
     ],
     dazu: (tid, t, g) => {
       const k = N.terminKosten(tid), mit = 'erledigtAm' in g && k && k.datum === (alt.erledigtAm || alt.datum); // Datum der Kosten geht mit
-      const l = 'kosten' in g || mit ? kostenSetzen(tid, t, 'kosten' in g ? g.kosten : k.betrag) : [];
-      return mit ? l.map((x) => (x.wert ? { ...x, wert: { ...x.wert, datum: t.erledigtAm } } : x)) : l;
+      const um = k && 'titel' in g && k.titel === alt.titel; // Name auch, solange ihn niemand bei den Ausgaben geaendert hat
+      const l = 'kosten' in g || mit || um ? kostenSetzen(tid, t, 'kosten' in g ? g.kosten : k.betrag) : [];
+      return l.map((x) => (x.wert ? { ...x, wert: { ...x.wert, ...(mit && { datum: t.erledigtAm }), ...(um && { titel: t.titel }) } } : x));
     },
     danach: (nid, w) => {
       const kommt = !w.erledigt && w.datum >= heute();
@@ -122,8 +125,9 @@
       speichern: async (w, geaendert, alsNeu) => {
         const { id: _, ...rest } = S.hole('termine', id) || (alsNeu ? t : {});
         if (!rest.titel) throw weg('Dieser Termin');
-        const schonDa = rest.folgeId && S.hole('termine', rest.folgeId), folgeId = w.folge && !schonDa ? N.neueId() : rest.folgeId;
-        const neu = { ...rest, erledigt: true, erledigtAm: w.erledigtAm, ergebnis: 'ergebnis' in geaendert ? w.ergebnis : rest.ergebnis, folgeId };
+        const schonDa = rest.folgeId && S.hole('termine', rest.folgeId), fest = `folge-${id}`.slice(0, 120); // feste Kennung: Haken zwei Geraete denselben Termin ab, bleibt es bei einem Folgetermin
+        const folgeId = w.folge && !schonDa ? (S.hole('termine', fest) ? N.neueId() : fest) : rest.folgeId;
+        const neu = { ...rest, erledigt: true, erledigtAm: w.erledigtAm, ergebnis: 'ergebnis' in geaendert ? L.textMischen((__urspr || grund).ergebnis, rest.ergebnis, w.ergebnis) : rest.ergebnis, folgeId };
         await S.schreiben([
           { s: 'termine', id, wert: neu }, ...kostenSetzen(id, neu, w.kosten),
           ...(w.folge && !schonDa ? [{ s: 'termine', id: folgeId, wert: { art: rest.art, titel: rest.titel, ort: rest.ort, datum: w.folge } }] : []),
@@ -151,12 +155,14 @@
       const e = L.impfstoff(w.name);
       if (!e || (!e.kuerzel && e.teile.length < 2 && id)) return '';
       const alle = e.teile.map((t) => t.name), abstand = (t) => (t.monate ? `üblich ${t.monate === 12 ? 'jedes Jahr' : `alle ${t.monate / 12} Jahre`}` : 'Abstand steht im Pass');
-      return h`<b>${N.symbol('haken')} ${e.kuerzel ? 'Erkannt. Schützt gegen:' : 'Erkannt:'}</b><ul>${e.teile.map((t) => h`<li>${t.name}<small>${abstand(t)}</small></li>`)}</ul>${!id && h`<p>${alle.length > 1 ? 'Die App legt dafür getrennte Einträge an. ' : ''}${e.teile.some((t) => t.monate) ? 'Das Datum unten ist ein Vorschlag. Steht im Impfpass bei „Gültig bis“ etwas anderes, nimm das aus dem Pass.' : 'Nimm das Datum, das im Impfpass bei „Gültig bis“ steht.'}</p>`}`;
+      return h`${!id && e.rest && h`<p><b>„${e.rest}“ kennt die App nicht.</b> Ist das auch eine Impfung, trag sie bitte einzeln ein.</p>`}<b>${N.symbol('haken')} ${e.kuerzel ? 'Erkannt. Schützt gegen:' : 'Erkannt:'}</b><ul>${e.teile.map((t) => h`<li>${t.name}<small>${abstand(t)}</small></li>`)}</ul>${!id && h`<p>${alle.length > 1 ? 'Die App legt dafür getrennte Einträge an. ' : ''}${e.teile.some((t) => t.monate) ? 'Das Datum unten ist ein Vorschlag. Steht im Impfpass bei „Gültig bis“ etwas anderes, nimm das aus dem Pass.' : 'Nimm das Datum, das im Impfpass bei „Gültig bis“ steht.'}</p>`}`;
     };
     const danachImpfung = (x, w) => (x && w.datum && x <= w.datum ? 'Muss nach dem Impfdatum liegen.' : '');
     const schnell = [['+ 1 Jahr', (w) => w.datum && L.plusMonate(w.datum, 12)], ['+ 3 Jahre', (w) => w.datum && L.plusMonate(w.datum, 36)]];
     const { __entwurf } = v || {};
     if (!id && v?.name && !__entwurf) v = { ...v, ...folgen({ datum: heute(), ...v }) };
+    // Entwurf: Was noch genau dem Vorschlag entspricht, rechnet weiter mit
+    if (__entwurf) for (const t of teile(v)) { const x = t.monate && L.datumGueltig(v.datum) ? L.plusMonate(v.datum, t.monate) : ''; if ((v[feld(t.id)] || '') === x) auto[feld(t.id)] = x; }
     let weitere = [];
     return oeffne('impfung', 'impfungen', 'Impfung', id, v, () => ({
       fokus: 'name', standard: { datum: heute() },
@@ -176,7 +182,8 @@
         if (alt) return w;
         const e = L.impfstoff(w.name), grund = Object.fromEntries(Object.entries(w).filter(([k]) => !k.startsWith('naechste_')));
         if (!e) { weitere = []; return grund; }
-        const alle = e.teile.map((t) => ({ ...grund, name: e.kuerzel || e.teile.length > 1 ? t.name : w.name, mittel: e.kuerzel ? t.mittel : w.mittel, naechste: w[feld(t.id)] }));
+        const ganz = e.rest && (e.kuerzel || e.teile.length > 1) ? w.name : ''; // Nicht Erkanntes darf nicht verschwinden
+        const alle = e.teile.map((t) => ({ ...grund, name: e.kuerzel || e.teile.length > 1 ? t.name : w.name, mittel: ganz ? [w.mittel, ganz].filter(Boolean).join(', ') : e.kuerzel ? t.mittel : w.mittel, naechste: w[feld(t.id)] }));
         weitere = alle.slice(1);
         return alle[0];
       },

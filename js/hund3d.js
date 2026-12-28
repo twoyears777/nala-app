@@ -571,10 +571,10 @@ void main(){
     lausche(document, 'visibilitychange', anstossen);
     if (ruhig.addEventListener) lausche(ruhig, 'change', () => { neu = true; anstossen(); });
 
-    lausche(canvas, 'webglcontextlost', (e) => { e.preventDefault(); verloren = true; if (raf) cancelAnimationFrame(raf); raf = 0; });
+    lausche(canvas, 'webglcontextlost', (e) => { e.preventDefault(); verloren = true; canvas.style.visibility = 'hidden'; if (raf) cancelAnimationFrame(raf); raf = 0; }); // sonst waere die Buehne solange weiss
     lausche(canvas, 'webglcontextrestored', () => {
       if (!lebt) return;
-      try { zeichne = baueZeichner(gl, d); verloren = false; neu = true; anstossen(); } catch (e) { console.warn('3D-Ansicht nicht wiederhergestellt:', e.message); }
+      try { zeichne = baueZeichner(gl, d); verloren = false; canvas.style.visibility = ''; neu = true; anstossen(); } catch (e) { console.warn('3D-Ansicht nicht wiederhergestellt:', e.message); }
     });
     const ro = window.ResizeObserver ? new ResizeObserver(groesse) : null;
     if (ro) { ro.observe(canvas); ab.push(() => ro.disconnect()); } else lausche(window, 'resize', groesse);

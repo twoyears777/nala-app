@@ -79,7 +79,7 @@ export async function einschaetzen(db: SupabaseClient, id: string, fotos: string
   const { data, error } = await db.rpc("nala_lesen", { p_seit: 0 });
   if (error) throw error;
   const alle = (data.eintraege as Eintrag[]).filter((e) => e.wert), heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
-  const frueher = alle.filter((e) => e.sammlung === "bewertungen" && e.id !== id && e.wert.status === "fertig").sort((a, b) => a.wert.am.localeCompare(b.wert.am)).at(-1)?.wert;
+  const frueher = alle.filter((e) => e.sammlung === "bewertungen" && e.id !== id && e.wert.status === "fertig" && typeof e.wert.am === "string").sort((a, b) => a.wert.am.localeCompare(b.wert.am)).at(-1)?.wert;
 
   const bild = async (foto: string, pflicht: boolean): Promise<Anthropic.Beta.BetaContentBlockParam[]> => {
     const r = await db.storage.from("nala").download(foto);

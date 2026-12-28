@@ -43,7 +43,7 @@ exports.neu = ({ kennwort = 'ein gutes kennwort', code = null } = {}) => {
       }
       // server/nala-mitteilungen: N.push = Geraete
       case 'push-schluessel': return { schluessel: 'BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8' };
-      case 'push-an': { const { endpoint, keys } = a.abo; if (!endpoint || !keys?.p256dh || !keys.auth || !/^\d\d:\d\d$/.test(a.uhrzeit)) throw new Abbruch('ungueltig'); N.push.set(endpoint, { uhrzeit: a.uhrzeit, sitzung }); return { ok: true }; }
+      case 'push-an': { const { endpoint, keys } = a.abo; if (!endpoint || !keys?.p256dh || !keys.auth || !/^\d\d:\d\d$/.test(a.uhrzeit)) throw new Abbruch('ungueltig'); N.push.set(endpoint, { uhrzeit: a.uhrzeit, probe: a.probe, sitzung }); return { ok: true }; }
       case 'push-aus': N.push.delete(text(a.endpoint, 1000)); return { ok: true };
       case 'bewerten': {
         if (!Array.isArray(a.fotos) || a.fotos.length > 4 || !a.fotos.every((i) => /^[0-9a-f]{32}$/.test(i))) throw new Abbruch('ungueltig');

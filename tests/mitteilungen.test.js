@@ -12,6 +12,10 @@ test('was sich wann meldet', () => {
   assert.deepEqual(tage(I), [14]); assert.deepEqual(tage((n) => T(n, 'tierarzt')), [1]); assert.deepEqual(tage((n) => T(n, 'impfung')), [1]);
   for (const art of ['friseur', 'training', 'betreuung', 'sonstiges', undefined]) assert.deepEqual(tage((n) => T(n, art)), [0], art);
   assert.deepEqual(tage((n) => Z(n)), [0]); assert.deepEqual(tage((n) => Z(n, 'Zeckenschutz', { gruppe: 'pflege' })), [0]); assert.deepEqual(tage((n) => Z(n, 'Entwurmung oder Kotprobe')), [0]);
+  // Nach dem Namen, nicht nach dem Schalter fuer die Schutzanzeige
+  for (const titel of ['Zeckenschutz', 'Zecken', 'Zecken und Flöhe', 'Bravecto', 'Frontline', 'Parasitenschutz', 'Wurmkur', 'Milbemax']) for (const schutz of [undefined, 'ja', 'nein']) assert.deepEqual(tage((n) => Z(n, titel, { schutz })), [0], `${titel} ${schutz}`);
+  for (const titel of ['Nach Zecken schauen', 'Zecken absuchen', 'Zeckenzange kaufen', 'Fell bürsten', 'Krallen']) assert.deepEqual(tage((n) => Z(n, titel)), [], titel);
+  assert.deepEqual(tage((n) => Z(n, 'Zecken', { anzahl: 1, einheit: 'tage' })), [], 'taeglich ist kein Mittel');
   const eine = (d) => [m(d)[0].titel, m(d)[0].text];
   assert.deepEqual(eine(I(14)), ['Erinnerung für Nala', 'Impfung: Tollwut ist in 2 Wochen fällig']); assert.deepEqual(eine(T(1, 'tierarzt')), ['Erinnerung für Nala', 'Morgen um 10:30 Uhr: Kontrolle']); assert.deepEqual(eine(T(1, 'tierarzt', { zeit: undefined })), ['Erinnerung für Nala', 'Morgen: Kontrolle']);
   assert.deepEqual(eine(T(0, 'training')), ['Heute für Nala', 'Kontrolle um 10:30 Uhr']);
@@ -61,11 +65,11 @@ const handy = async (N, { erlaubnis = 'default', antwort = 'granted' } = {}) => 
 const an = (s) => s.isChecked('#mitteilungsschalter'), schalter = (s) => s.click('label[for=mitteilungsschalter]');
 test('einschalten, Uhrzeit aendern, ausschalten, abmelden', async () => {
   const N = H.neu(), s = await handy(N); assert.equal(await an(s), false); assert.equal(await s.locator('#mitteilungszeit').count(), 0);
-  await schalter(s); await gemeldet(s, /Mitteilungen sind an/); assert.ok(await an(s)); assert.equal([...N.push.values()][0].uhrzeit, '09:00'); assert.equal(await s.inputValue('#mitteilungszeit'), '09:00');
+  await schalter(s); await gemeldet(s, /Mitteilungen sind an/); assert.ok(await an(s)); assert.equal([...N.push.values()][0].uhrzeit, '09:00'); assert.equal([...N.push.values()][0].probe, true); assert.equal(await s.inputValue('#mitteilungszeit'), '09:00');
   await s.selectOption('#mitteilungszeit', '10:00'); await gemeldet(s, /um 10:00 Uhr/); assert.equal(N.push.size, 1); assert.equal([...N.push.values()][0].uhrzeit, '10:00');
   await s.reload(); await s.waitForSelector('#mitteilungsschalter'); assert.ok(await an(s)); assert.equal(await s.inputValue('#mitteilungszeit'), '10:00');
   // Neu angemeldet (z. B. Kennwort geaendert): meldet sich von selbst wieder beim Server
-  N.push.clear(); await s.evaluate((x) => localStorage.setItem('nala.sitzung', JSON.stringify(x)), N.sitzung()); await s.reload(); for (let i = 0; i < 60 && !N.push.size; i++) await s.waitForTimeout(50); assert.equal([...N.push.values()][0]?.uhrzeit, '10:00');
+  N.push.clear(); await s.evaluate((x) => localStorage.setItem('nala.sitzung', JSON.stringify(x)), N.sitzung()); await s.reload(); for (let i = 0; i < 60 && !N.push.size; i++) await s.waitForTimeout(50); assert.equal([...N.push.values()][0]?.uhrzeit, '10:00'); assert.equal([...N.push.values()][0].probe, false, 'stilles Auffrischen ohne Probe');
   await s.waitForFunction(() => { const x = document.querySelector('#mitteilungsschalter'); return x && !x.disabled; });
   await schalter(s); await gemeldet(s, /Mitteilungen sind aus/); assert.equal(N.push.size, 0); assert.equal(await an(s), false);
   await schalter(s); await gemeldet(s, /Mitteilungen sind an/); assert.equal(N.push.size, 1);
@@ -76,6 +80,13 @@ test('abgelehnt, Stoerung, ohne Netz', async () => {
   let N = H.neu(), s = await handy(N, { antwort: 'denied' }); await schalter(s); await gemeldet(s, /gesperrt/); assert.equal(await an(s), false); assert.equal(N.push.size, 0);
   N = H.neu(); s = await handy(N); N.stoerung = () => 'netz'; await schalter(s); await gemeldet(s, /Keine Verbindung/); assert.equal(await an(s), false); N.stoerung = null;
   await schalter(s); await gemeldet(s, /Mitteilungen sind an/); N.stoerung = () => 'netz'; await schalter(s); await gemeldet(s, /Mitteilungen sind aus/); assert.equal(await an(s), false, 'ohne Netz trotzdem aus');
+  const abo = (x) => x.evaluate(async () => !!(await (await navigator.serviceWorker.ready).pushManager.getSubscription()));
+  // Antwort auf das Einschalten geht verloren: Schalter aus und auch wirklich nichts mehr angemeldet
+  N.push.clear(); N.stoerung = ({ tu }) => (tu === 'push-an' ? { nachher: 'netz' } : null); await schalter(s); await gemeldet(s, /Keine Verbindung/); assert.equal(await an(s), false); assert.equal(N.push.size, 0); assert.equal(await abo(s), false); N.stoerung = null;
+  // Das Handy laesst sich nicht abmelden: Der Server reicht. Scheitert beides, bleibt der Schalter ehrlich an
+  await schalter(s); await gemeldet(s, /Mitteilungen sind an/); await s.evaluate(async () => { (await (await navigator.serviceWorker.ready).pushManager.getSubscription()).unsubscribe = async () => { throw new Error('Unsubscription failed'); }; });
+  N.stoerung = () => 'netz'; await schalter(s); await gemeldet(s, /Ausschalten hat nicht geklappt/); assert.equal(await an(s), true); N.stoerung = null;
+  await schalter(s); await gemeldet(s, /Mitteilungen sind aus/); assert.equal(await an(s), false); assert.equal(N.push.size, 0);
   const alt = await H.geraet(br, web, H.neu(), { url: '#mehr' }); await alt.context().addInitScript(() => { delete window.PushManager; }); await alt.reload(); await alt.waitForSelector('.mitteilungen'); assert.equal(await alt.locator('#mitteilungsschalter').count(), 0); assert.match(await alt.textContent('.mitteilungen'), /kann keine Mitteilungen/);
 });
 test('Service Worker zeigt die Mitteilung', async () => {

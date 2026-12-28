@@ -53,3 +53,18 @@ test('langsame Leitung: Pakete werden kleiner, bis es durchgeht', async () => {
   await s.evaluate(() => { Nala.speicher.zeitlimit = 250; return Nala.speicher.schreiben([...Array(100)].map((_, i) => ({ s: 'gewicht', id: 'g' + i, wert: { datum: '2026-01-01', kg: 5 } }))); });
   for (let i = 0; i < 6; i++) await s.evaluate(() => Nala.speicher.abgleichen()); await bis(() => N.eintraege.size === 100);
 });
+test('Beide aendern denselben Text oder haken denselben Termin ab: beide Texte bleiben, ein Folgetermin', async () => {
+  const N = H.neu(); N.setzen('tagebuch', 'n', { art: 'notiz', datum: '2026-01-01', titel: 'Tag' }); N.setzen('termine', 't', { ...T, datum: '2026-01-01' }); const a = await H.geraet(br, web, N), b = await H.geraet(br, web, N);
+  for (const x of [a, b]) await H.form(x, 'tagebuch', 'n');
+  await a.fill('#f-tagebuch-text', 'Hat gehumpelt'); await H.speichern(a); await H.gesichert(a); await b.fill('#f-tagebuch-text', 'Viel getrunken'); await H.speichern(b); await H.gesichert(b);
+  await bis(() => /Hat gehumpelt/.test(N.wert('tagebuch', 'n').text) && /Viel getrunken/.test(N.wert('tagebuch', 'n').text));
+  for (const [x, text] of [[a, 'Blut ok'], [b, 'alles gut']]) { await x.evaluate(() => Nala.tu.erledigen({ dataset: { quelle: 'termine', id: 't' } })); await x.waitForSelector('.formular'); await x.fill('#f-terminFertig-ergebnis', text); await x.fill('#f-terminFertig-folge', '2030-05-05'); }
+  await H.speichern(a); await H.gesichert(a); await H.speichern(b); await H.gesichert(b);
+  await bis(() => /Blut ok/.test(N.wert('termine', 't').ergebnis) && /alles gut/.test(N.wert('termine', 't').ergebnis)); assert.equal([...N.eintraege.values()].filter((x) => x.wert?.datum === '2030-05-05').length, 1); assert.deepEqual([...a.fehler, ...b.fehler], []);
+});
+test('Abmelden und gleich wieder anmelden, waehrend das Lesen noch laeuft: die Daten kommen sofort', async () => {
+  const N = H.neu(); N.setzen('termine', 't', T); const s = await H.geraet(br, web, N); let bremse = true, los; const frei = new Promise((r) => { los = r; });
+  await s.route(/functions\/v1\/nala$/, async (r) => { if (bremse && r.request().postDataJSON()?.tu === 'lesen') { bremse = false; await frei; } await r.fallback(); });
+  s.evaluate(() => { Nala.speicher.abgleichen(); }); await bis(() => !bremse); await s.evaluate(() => Nala.speicher.abmelden()); await s.waitForSelector('#anmeldeform'); await s.fill('#kennwort', N.kennwort); await s.click('#anmeldeform [type=submit]'); await s.waitForFunction(() => Nala.speicher.angemeldet()); await s.waitForTimeout(150); los();
+  await s.waitForFunction(() => Nala.speicher.bereit() && Nala.speicher.daten().termine.length === 1, null, { timeout: 4000 });
+});

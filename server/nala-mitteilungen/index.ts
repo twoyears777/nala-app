@@ -8,7 +8,7 @@ import "https://raw.githubusercontent.com/twoyears777/nala-app/afec39f1000e13c43
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }; // laesst die Funktion nach der Antwort weiterarbeiten
 type Wert = Record<string, unknown>;
 type Mitteilung = { schluessel: string; titel: string; text: string; dauer: number };
-type Logik = { zeitGueltig(s: string): boolean; mitteilungen(d: unknown, heute: string, jetzt: string, morgens: string): Mitteilung[] };
+type Logik = { zeitGueltig(s: string): boolean; pruefen(sammlung: string, wert: unknown): Wert | null; mitteilungen(d: unknown, heute: string, jetzt: string, morgens: string): Mitteilung[] };
 const L = (globalThis as unknown as { Nala: { logik: Logik } }).Nala.logik;
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const KOPF = {
@@ -46,9 +46,10 @@ const takt = async () => {
   const heute = `${t.year}-${t.month}-${t.day}`, jetzt = `${t.hour}:${t.minute}`;
   const { abos, eintraege } = await ruf("nala_push_lage", {}) as { abos: (Abo & { id: string; uhrzeit: string })[]; eintraege: { sammlung: string; id: string; wert: Wert }[] };
   if (!abos.length) return { geraete: 0, gesendet: 0 };
-  const liste = (s: string) => eintraege.filter((e) => e.sammlung === s).map((e) => ({ ...e.wert, id: e.id }));
+  // Wie die App: Unlesbares weglassen. Sonst wuerde ein einziger kaputter Eintrag alle Mitteilungen aufhalten.
+  const liste = (s: string) => eintraege.filter((e) => e.sammlung === s).flatMap((e) => { const wert = L.pruefen(s, e.wert); return wert ? [{ ...wert, id: e.id }] : []; });
   const d = {
-    profil: { name: "Nala", ...eintraege.find((e) => e.sammlung === "profil")?.wert }, termine: liste("termine"), impfungen: liste("impfungen"), pflege: liste("pflege"),
+    profil: { name: "Nala", ...liste("profil")[0] }, termine: liste("termine"), impfungen: liste("impfungen"), pflege: liste("pflege"),
   };
   const paar = await paarHolen(), je = await Promise.all(abos.map(async (abo) => {
     let n = 0;
@@ -81,8 +82,8 @@ async function bearbeiten(req: Request) {
       if (!zielGueltig(abo.endpoint) || !/^[\w-]{87}=?$/.test(abo.p256dh) || !/^[\w-]{22}(==)?$/.test(abo.auth) || !L.zeitGueltig(uhrzeit)) throw new Abbruch("ungueltig");
       const e = await ruf("nala_push_an", { p_token: sitzung, p_endpoint: abo.endpoint, p_p256dh: abo.p256dh, p_auth: abo.auth, p_uhrzeit: uhrzeit });
       if (e === "voll") throw new Abbruch("push_voll", 429);
-      // Neues Geraet: eine zur Probe, erst nach 30 Sekunden, damit man die App vorher verlassen kann
-      if (e === "neu") EdgeRuntime.waitUntil(probe(abo).catch((x) => console.error("Probe", x)));
+      // Gerade eingeschaltet: eine zur Probe, erst nach 30 Sekunden, damit man die App vorher verlassen kann. Nicht beim stillen Auffrischen (probe: false).
+      if (e === "neu" && a.probe !== false) EdgeRuntime.waitUntil(probe(abo).catch((x) => console.error("Probe", x)));
       return antwort({ ok: true });
     }
     case "push-aus":

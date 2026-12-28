@@ -31,7 +31,9 @@ const neuerSchluessel = () => [...crypto.getRandomValues(new Uint8Array(32))].ma
 /** Hash der Absenderadresse, nur zum Bremsen von Fehlversuchen. Die Adresse selbst wird nirgends gespeichert. */
 const quelleVon = async (req: Request) => {
   const adresse = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "";
-  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(adresse + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
+  // IPv6: Ein Anschluss hat Milliarden Adressen, gemeinsam sind ihnen die ersten vier Bloecke
+  const netz = adresse.includes(":") && !adresse.includes(".") ? [...adresse.split("::")[0].split(":"), "0", "0", "0", "0"].slice(0, 4).map((x) => parseInt(x || "0", 16)).join(":") : adresse;
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(netz + Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")));
   return [...new Uint8Array(h)].slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 const oeffnen = async (ergebnis: string, sitzung: string) => {

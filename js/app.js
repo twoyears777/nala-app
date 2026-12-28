@@ -102,7 +102,7 @@
       if (!N.hund) throw new Error('kein WebGL2');
       N.hund.beiBild(() => { if (dreiD) punkteFuehren(); });
       N.hund.pause(document.body.dataset.tab !== 'nala');
-    } catch (e) { console.info('3D nicht verfügbar:', e.message); N.hund = null; dreiD = false; b.classList.remove('wartet', 'da'); b.classList.add('ersatz'); ersatzLage(); }
+    } catch (e) { console.info('3D nicht verfügbar:', e.message); N.hund = null; dreiD = false; b.classList.remove('wartet', 'da'); b.classList.add('ersatz'); $('#tipphilfe').textContent = 'Tippe auf einen Punkt'; ersatzLage(); }
   };
 
   // ---------- Entwurf ----------
@@ -112,7 +112,7 @@
     const e = warten; warten = null;
     if (!e?.typ || !N.formulare[e.typ] || !e.werte || Date.now() - e.am > 864e5) return N.merker.schreiben('entwurf', null);
     const { id, erstellt, ...w } = e.werte;
-    if (N.formulare[e.typ](e.id, { ...w, __entwurf: true, __urspr: e.urspr })) U.meldung('Dein Entwurf ist wieder da.');
+    if (N.formulare[e.typ](e.id, { ...w, __entwurf: true, __urspr: e.urspr, ...(e.neu && !e.id ? { __neu: e.neu } : {}) })) U.meldung('Dein Entwurf ist wieder da.');
     else N.merker.schreiben('entwurf', null); // Eintrag gibt es nicht mehr
   };
 
