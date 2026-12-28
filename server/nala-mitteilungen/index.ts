@@ -3,7 +3,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.121.0";
 import { neuesPaar, oeffentlich, senden, zielGueltig, type Abo, type Paar } from "./push.ts";
 // App und Server rechnen mit derselben Logik, hier auf einen festen Stand gelegt. Aendert sich js/logik.js: Stand anpassen und neu veroeffentlichen (tests/mitteilungen.test.js achtet darauf).
-import "https://raw.githubusercontent.com/twoyears777/nala-app/039b8f3efd58384449d78a1c1566c39890f85c45/js/logik.js";
+import "https://raw.githubusercontent.com/twoyears777/nala-app/dd9d373ae3d1d977fff60072ca6f84c779b41b95/js/logik.js";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void }; // laesst die Funktion nach der Antwort weiterarbeiten
 type Wert = Record<string, unknown>;
