@@ -480,8 +480,7 @@
 
   // ---------- Mitteilungen aufs Handy (rechnet der Server, server/nala-mitteilungen) ----------
   L.MORGENS = '09:00';
-  /** Wie viele Tage vorher sich etwas meldet, null = nie. So gewuenscht: nichts anderes dazunehmen.
-   *  Impfung laut Impfpass 2 Wochen vorher, Tierarzt und Impftermin am Tag vorher, andere Termine, Zeckenschutz und Entwurmung am Tag selbst. */
+  const NACHHOLEN = 180; // Minuten, falls der Server kurz weg war
   /** Mittel gegen Parasiten. Zaehlt nach dem Namen: Der Schalter "Anzeigen, wie lange der Schutz wirkt" darf die Erinnerung nicht abstellen. Nachsehen und Einkaufen zaehlt nicht. */
   const parasitenmittel = (p) => {
     const t = p.titel || '';
@@ -489,21 +488,33 @@
       || (/zecke|floh|flöh|parasit|bravecto|frontline|seresto|nexgard|simparica|advanti|scalibor|milbemax|drontal/i.test(t) && !/such|schau|guck|kontroll|entfern|prüf|check|kauf|bestell/i.test(t)
         && L.tageBis('2027-01-01', L.plusIntervall('2027-01-01', p.anzahl, p.einheit)) >= 14);
   };
+  /** Wie viele Tage vorher sich etwas meldet, null = nie. So gewuenscht: nichts anderes dazunehmen.
+   *  Impfung laut Impfpass 2 Wochen vorher, Tierarzt und Impftermin am Tag vorher, andere Termine, Zeckenschutz und Entwurmung am Tag selbst. */
   const vorlauf = (f, pflege) => {
     if (f.quelle === 'impfungen') return 14;
     if (f.quelle === 'termine') return ['tierarzt', 'impfung'].includes(f.art) ? 1 : 0;
     const p = f.quelle === 'pflege' && pflege.find((x) => x.id === f.id);
     return p && parasitenmittel(p) ? 0 : null;
   };
+  const berlin = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  /** Impfung, die beim Eintragen schon in weniger als 2 Wochen faellig war: einmal, am Morgen nach dem Eintragen.
+   *  Waren es beim Eintragen noch genau 2 Wochen, kam sie schon am selben Tag, ausser der Morgen war da vorbei. */
+  const neuUndBald = (f, d, heute, morgens) => {
+    if (f.quelle !== 'impfungen' || f.tage < 0 || f.tage > 13) return false;
+    const seit = new Date(d.impfungen.find((x) => x.id === f.id)?.erstellt ?? NaN);
+    if (Number.isNaN(+seit)) return false;
+    const [tag, uhr] = berlin.format(seit).split(' ');
+    return L.plusTage(tag, 1) === heute && (f.tage < 13 || minuten(uhr) >= minuten(morgens) + NACHHOLEN - 10);
+  };
   /** Hoechstens eine am Tag -> [] oder [{schluessel, titel, text, dauer}]; schluessel sorgt dafuer, dass jedes Geraet sie nur einmal bekommt, dauer in Sekunden */
   L.mitteilungen = (d, heute, jetzt, morgens = L.MORGENS) => {
     const seit = minuten(jetzt) - minuten(morgens);
-    if (seit < 0 || seit >= 180) return []; // bis 3 Stunden nachholen, falls der Server kurz weg war
-    const l = L.faelligkeiten(d, heute).filter((f) => f.tage === vorlauf(f, d.pflege || []));
+    if (seit < 0 || seit >= NACHHOLEN) return [];
+    const l = L.faelligkeiten(d, heute).filter((f) => f.tage === vorlauf(f, d.pflege || []) || neuUndBald(f, d, heute, morgens));
     if (!l.length) return [];
     const z = l.map((f) => {
       const uhr = f.zeit ? ` um ${f.zeit} Uhr` : '';
-      if (f.quelle === 'impfungen') return `${f.titel} ist in 2 Wochen fällig`;
+      if (f.quelle === 'impfungen') return `${f.titel} ist ${f.tage === 14 ? 'in 2 Wochen' : f.tage > 1 ? `in ${f.tage} Tagen` : f.tage ? 'morgen' : 'heute'} fällig`;
       return f.quelle === 'pflege' ? `${f.titel} ist heute dran` : f.tage ? `Morgen${uhr}: ${f.titel}` : `${f.titel}${uhr}`;
     });
     return [{ schluessel: `morgens-${heute}`, titel: `${l[0].tage ? 'Erinnerung' : 'Heute'} für ${d.profil?.name || 'Nala'}`, text: z.join('\n'), dauer: 6 * 3600 }];

@@ -21,6 +21,20 @@ test('was sich wann meldet', () => {
   assert.deepEqual(eine(T(0, 'training')), ['Heute für Nala', 'Kontrolle um 10:30 Uhr']);
   assert.deepEqual(m({ ...T(1, 'tierarzt'), ...I(14), ...Z(0) }), [{ schluessel: `morgens-${D}`, titel: 'Heute für Nala', text: 'Zecken- und Flohschutz ist heute dran\nMorgen um 10:30 Uhr: Kontrolle\nImpfung: Tollwut ist in 2 Wochen fällig', dauer: 21600 }], 'alles in einer');
   assert.deepEqual(m(T(1, 'tierarzt', { erledigt: true })), []); assert.deepEqual(m({}), []);
+  // Neu eingetragen und schon in weniger als 2 Wochen faellig: einmal, am naechsten Morgen
+  const N = (n, wann, mehr) => ({ impfungen: [{ id: 'i', name: 'Tollwut', datum: '2024-03-24', naechste: t(n), erstellt: Date.parse(wann), ...mehr }] }), gestern = '2027-03-09T15:00+01:00';
+  assert.deepEqual(tage((n) => N(n, gestern)), [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+  for (const wann of ['2027-03-08T23:59+01:00', '2027-03-10T00:01+01:00', '2027-03-10T08:00+01:00', '2027-04-01T08:00+02:00']) assert.deepEqual(tage((n) => N(n, wann)), [14], wann);
+  for (const wann of ['2027-03-09T00:01+01:00', '2027-03-09T23:59+01:00']) assert.equal(m(N(5, wann)).length, 1, wann);
+  assert.equal(m(N(13, '2027-03-09T08:00+01:00')).length, 0, 'kam gestern schon als "in 2 Wochen"'); assert.equal(m(N(13, '2027-03-09T10:00+01:00')).length, 0); assert.equal(m(N(13, '2027-03-09T12:30+01:00')).length, 1, 'der Morgen war vorbei'); assert.equal(m(N(13, '2027-03-09T12:30+01:00'), '12:00', '12:00').length, 0, 'spaetere Uhrzeit eingestellt');
+  assert.deepEqual([10, 1, 0].map((n) => m(N(n, gestern))[0].text), ['Impfung: Tollwut ist in 10 Tagen fällig', 'Impfung: Tollwut ist morgen fällig', 'Impfung: Tollwut ist heute fällig']); assert.equal(m(N(10, gestern), '08:59').length, 0);
+  for (const erstellt of [undefined, NaN, 1e20, -1e20, 0]) assert.deepEqual(tage((n) => N(n, gestern, { erstellt })), [14], String(erstellt));
+  // Von Tag zu Tag: genau eine je Impfung, egal wann am Tag sie eingetragen wurde
+  for (let vorher = 1; vorher <= 20; vorher++) for (const uhr of ['07:00', '11:00', '12:30', '20:00']) {
+    const d = { impfungen: [{ id: 'i', name: 'Tollwut', datum: '2024-06-01', naechste: L.plusTage('2027-06-01', vorher), erstellt: Date.parse(`2027-06-01T${uhr}+02:00`) }] };
+    let n = 0; for (let x = 0; x <= 25; x++) for (const z of ['09:00', '11:55']) if ((x || z > uhr) && L.mitteilungen(d, L.plusTage('2027-06-01', x), z).length) { n++; break; }
+    assert.equal(n, 1, `${vorher} Tage vorher um ${uhr} eingetragen`);
+  }
   // Alles andere meldet sich nie, zu keiner Uhrzeit
   const rest = { profil: { name: 'Nala', geburtstag: '2020-03-10' }, pflege: [P('u', 'Jahresuntersuchung', 0), P('f', 'Fell bürsten', 0, { gruppe: 'pflege' }), P('s', 'Zecken absuchen', 0)], medikamente: [{ id: 'm', name: 'Tropfen', start: t(-5), alleTage: 1, zeiten: ['08:00', '09:00', '20:00'] }], tage: {} };
   for (let s = 0; s < 24; s++) assert.deepEqual(m(rest, `${String(s).padStart(2, '0')}:00`), [], `${s} Uhr`);
