@@ -489,7 +489,7 @@
         && L.tageBis('2027-01-01', L.plusIntervall('2027-01-01', p.anzahl, p.einheit)) >= 14);
   };
   /** Wie viele Tage vorher sich etwas meldet, null = nie. So gewuenscht: nichts anderes dazunehmen.
-   *  Impfung laut Impfpass 2 Wochen vorher, Tierarzt und Impftermin am Tag vorher, andere Termine, Zeckenschutz und Entwurmung am Tag selbst. */
+   *  Impfung laut Impfpass 2 Wochen vorher, Tierarzt und Impftermin am Tag vorher, andere Termine, Zeckenschutz und Entwurmung am Tag selbst. Dazu kommt ohneTraining. */
   const vorlauf = (f, pflege) => {
     if (f.quelle === 'impfungen') return 14;
     if (f.quelle === 'termine') return ['tierarzt', 'impfung'].includes(f.art) ? 1 : 0;
@@ -506,18 +506,30 @@
     const [tag, uhr] = berlin.format(seit).split(' ');
     return L.plusTage(tag, 1) === heute && (f.tage < 13 || minuten(uhr) >= minuten(morgens) + NACHHOLEN - 10);
   };
+  /** Sieben ganze Tage ohne Training: Hinweis am Morgen danach, dann jede weitere Woche -> Text oder null.
+   *  Es zaehlen Tagebucheintraege und erledigte Trainingstermine. Gab es noch nie eins, zaehlt die Zeit ab dem aeltesten Eintrag. */
+  const ohneTraining = (d, heute) => {
+    const letztes = [...(d.tagebuch || []).filter((x) => x.art === 'training').map((x) => x.datum), ...(d.termine || []).filter((x) => x.art === 'training' && x.erledigt).map((x) => x.erledigtAm || x.datum)].filter((x) => x <= heute).sort().at(-1);
+    const anfang = [d.pflege, d.termine, d.impfungen].flatMap((l) => (l || []).map((x) => x.erstellt)).filter((x) => x > 0 && x < 8e15).sort((a, b) => a - b)[0];
+    if (!letztes && !anfang) return null;
+    const ohne = L.tageBis(letztes || berlin.format(new Date(anfang)).split(' ')[0], heute) - 1;
+    if (!(ohne > 0) || ohne % 7) return null;
+    return !letztes ? 'Noch kein Training eingetragen' : `Seit ${ohne === 7 ? 'einer Woche' : `${ohne / 7} Wochen`} kein Training eingetragen`;
+  };
   /** Hoechstens eine am Tag -> [] oder [{schluessel, titel, text, dauer}]; schluessel sorgt dafuer, dass jedes Geraet sie nur einmal bekommt, dauer in Sekunden */
   L.mitteilungen = (d, heute, jetzt, morgens = L.MORGENS) => {
     const seit = minuten(jetzt) - minuten(morgens);
     if (seit < 0 || seit >= NACHHOLEN) return [];
     const l = L.faelligkeiten(d, heute).filter((f) => f.tage === vorlauf(f, d.pflege || []) || neuUndBald(f, d, heute, morgens));
-    if (!l.length) return [];
+    const training = ohneTraining(d, heute);
+    if (!l.length && !training) return [];
     const z = l.map((f) => {
       const uhr = f.zeit ? ` um ${f.zeit} Uhr` : '';
       if (f.quelle === 'impfungen') return `${f.titel} ist ${f.tage === 14 ? 'in 2 Wochen' : f.tage > 1 ? `in ${f.tage} Tagen` : f.tage ? 'morgen' : 'heute'} fällig`;
       return f.quelle === 'pflege' ? `${f.titel} ist heute dran` : f.tage ? `Morgen${uhr}: ${f.titel}` : `${f.titel}${uhr}`;
     });
-    return [{ schluessel: `morgens-${heute}`, titel: `${l[0].tage ? 'Erinnerung' : 'Heute'} für ${d.profil?.name || 'Nala'}`, text: z.join('\n'), dauer: 6 * 3600 }];
+    if (training) z.push(training);
+    return [{ schluessel: `morgens-${heute}`, titel: `${!l.length || l[0].tage ? 'Erinnerung' : 'Heute'} für ${d.profil?.name || 'Nala'}`, text: z.join('\n'), dauer: 6 * 3600 }];
   };
 
   if (typeof module !== 'undefined') module.exports = L;

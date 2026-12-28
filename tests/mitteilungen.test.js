@@ -32,9 +32,18 @@ test('was sich wann meldet', () => {
   // Von Tag zu Tag: genau eine je Impfung, egal wann am Tag sie eingetragen wurde
   for (let vorher = 1; vorher <= 20; vorher++) for (const uhr of ['07:00', '11:00', '12:30', '20:00']) {
     const d = { impfungen: [{ id: 'i', name: 'Tollwut', datum: '2024-06-01', naechste: L.plusTage('2027-06-01', vorher), erstellt: Date.parse(`2027-06-01T${uhr}+02:00`) }] };
-    let n = 0; for (let x = 0; x <= 25; x++) for (const z of ['09:00', '11:55']) if ((x || z > uhr) && L.mitteilungen(d, L.plusTage('2027-06-01', x), z).length) { n++; break; }
+    let n = 0; for (let x = 0; x <= 25; x++) for (const z of ['09:00', '11:55']) if ((x || z > uhr) && /Impfung/.test(L.mitteilungen(d, L.plusTage('2027-06-01', x), z)[0]?.text)) { n++; break; }
     assert.equal(n, 1, `${vorher} Tage vorher um ${uhr} eingetragen`);
   }
+  // Eine Woche kein Training eingetragen: am Morgen danach, dann woechentlich
+  const tr = (n, mehr) => ({ tagebuch: [{ id: 'a', art: 'training', datum: t(-n), ...mehr }, { id: 'b', art: 'notiz', datum: t(-1) }, { id: 'c', art: 'training', datum: t(-60) }] }), wochen = (f) => Array.from({ length: 31 }, (_, i) => i).filter((n) => m(f(n)).length);
+  assert.deepEqual(wochen(tr), [8, 15, 22, 29]); assert.deepEqual(eine(tr(8)), ['Erinnerung für Nala', 'Seit einer Woche kein Training eingetragen']); assert.equal(eine(tr(22))[1], 'Seit 3 Wochen kein Training eingetragen'); assert.equal(m(tr(8), '08:59').length, 0);
+  assert.deepEqual(wochen((n) => ({ termine: [{ id: 'h', art: 'training', titel: 'Hundeschule', datum: t(-n - 1), erledigt: true, erledigtAm: t(-n) }] })), [8, 15, 22, 29], 'erledigter Termin zaehlt'); assert.equal(m({ ...tr(8), termine: [{ id: 'h', art: 'training', titel: 'Hundeschule', datum: t(-3), erledigt: true }] }).length, 0);
+  assert.equal(m({ ...tr(8), termine: [{ id: 'h', art: 'training', titel: 'Hundeschule', datum: t(-3) }] }).length, 1, 'nicht abgehakt'); assert.equal(m({ tagebuch: [...tr(8).tagebuch, { id: 'z', art: 'training', datum: t(5) }] }).length, 1, 'Zukunft zaehlt nicht');
+  const neu = (n) => ({ pflege: [P('k', 'Krallen', 20, { erstellt: Date.parse(`${t(-n)}T12:00+01:00`) }), P('l', 'Ohren', 20, { erstellt: Date.parse(`${t(3)}T12:00+01:00`) })] }); assert.deepEqual(wochen(neu), [8, 15, 22, 29]); assert.equal(eine(neu(8))[1], 'Noch kein Training eingetragen'); assert.equal(m({ ...neu(8), ...tr(2) }).length, 0);
+  assert.deepEqual(eine({ ...tr(8), ...Z(0) }), ['Heute für Nala', 'Zecken- und Flohschutz ist heute dran\nSeit einer Woche kein Training eingetragen']);
+  // Wer jede Woche am selben Tag trainiert, hoert nichts
+  for (let x = 0; x <= 7; x++) assert.equal(m(tr(x)).length, 0);
   // Alles andere meldet sich nie, zu keiner Uhrzeit
   const rest = { profil: { name: 'Nala', geburtstag: '2020-03-10' }, pflege: [P('u', 'Jahresuntersuchung', 0), P('f', 'Fell bürsten', 0, { gruppe: 'pflege' }), P('s', 'Zecken absuchen', 0)], medikamente: [{ id: 'm', name: 'Tropfen', start: t(-5), alleTage: 1, zeiten: ['08:00', '09:00', '20:00'] }], tage: {} };
   for (let s = 0; s < 24; s++) assert.deepEqual(m(rest, `${String(s).padStart(2, '0')}:00`), [], `${s} Uhr`);

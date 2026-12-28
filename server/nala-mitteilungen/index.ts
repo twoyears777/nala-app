@@ -38,7 +38,7 @@ const schicken = async (abo: Abo, m: Mitteilung, paar: Paar) => {
 const probe = async (abo: Abo) => {
   const paar = await paarHolen();
   await new Promise((r) => setTimeout(r, 30000));
-  await schicken(abo, { schluessel: "an", titel: "Mitteilungen sind an", text: "Morgens erfährst du hier, wenn Zeckenschutz, Entwurmung, eine Impfung oder ein Termin ansteht.", dauer: 600 }, paar);
+  await schicken(abo, { schluessel: "an", titel: "Mitteilungen sind an", text: "Morgens erfährst du hier, wenn Zeckenschutz, Entwurmung, eine Impfung oder ein Termin ansteht und wenn eine Woche kein Training eingetragen ist.", dauer: 600 }, paar);
 };
 
 const takt = async () => {
@@ -49,7 +49,7 @@ const takt = async () => {
   // Wie die App: Unlesbares weglassen. Sonst wuerde ein einziger kaputter Eintrag alle Mitteilungen aufhalten.
   const liste = (s: string) => eintraege.filter((e) => e.sammlung === s).flatMap((e) => { const wert = L.pruefen(s, e.wert); return wert ? [{ ...wert, id: e.id }] : []; });
   const d = {
-    profil: { name: "Nala", ...liste("profil")[0] }, termine: liste("termine"), impfungen: liste("impfungen"), pflege: liste("pflege"),
+    profil: { name: "Nala", ...liste("profil")[0] }, termine: liste("termine"), impfungen: liste("impfungen"), pflege: liste("pflege"), tagebuch: liste("tagebuch"),
   };
   const paar = await paarHolen(), je = await Promise.all(abos.map(async (abo) => {
     let n = 0;
